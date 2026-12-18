@@ -1437,7 +1437,7 @@ jobs:
       run: |
         set -euo pipefail
         python3 - <<'LEVO_PATH_PREFLIGHT'
-        import os, pathlib, stat
+        import os, pathlib, stat, tempfile
         raw = pathlib.Path(os.environ['GITHUB_WORKSPACE'])
         if not raw.is_absolute() or '..' in raw.parts:
             raise SystemExit('Invalid workspace path')
@@ -1475,10 +1475,27 @@ jobs:
             if kind == 'file' and not stat.S_ISREG(mode):
                 raise SystemExit(f'Expected regular file: {path}')
             return path
+        original_repo = repo
+        try:
+            with tempfile.TemporaryDirectory(prefix='levo-runner-layout-') as temp:
+                repo = pathlib.Path(temp).resolve(strict=True)
+                checkout = repo / 'committed-source/.github/workflows'
+                checkout.mkdir(parents=True)
+                (checkout / 'main.yml').write_text('regression fixture', encoding='utf-8')
+                try:
+                    checked('.github/workflows/main.yml', 'file')
+                except FileNotFoundError:
+                    pass
+                else:
+                    raise SystemExit('Runner path regression failed: workspace root unexpectedly contains .github')
+                checked('committed-source/.github/workflows/main.yml', 'file')
+        finally:
+            repo = original_repo
+        print('PASS: runner checkout-layout regression')
         checked('diagnostics', 'dir')
         checked('diagnostics/overlay.b64', 'file')
         checked('diagnostics/overlay.zip', 'file', allow_missing=True)
-        checked('.github/workflows/main.yml', 'file')
+        checked('committed-source/.github/workflows/main.yml', 'file')
         checked('committed-source/overlay', 'dir')
         checked('overlay', 'dir')
         LEVO_PATH_PREFLIGHT
@@ -1527,7 +1544,7 @@ jobs:
             return path
 
         archive_path = checked_path('diagnostics/overlay.zip', False)
-        checked_path('.github/workflows/main.yml', False)
+        checked_path('committed-source/.github/workflows/main.yml', False)
         source_root = checked_path('committed-source/overlay', True)
         overlay_target = checked_path('overlay', True)
         if next(overlay_target.iterdir(), None) is not None:
