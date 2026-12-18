@@ -1,4 +1,4 @@
-name: LEVO FERMATA V1.5.5 AYAZ TV ENTRY FIX Runtime Gate
+name: LEVO FERMATA V1.5.6 AYAZ TV SELECTOR FIX Runtime Gate
 'on':
   workflow_dispatch:
     inputs:
@@ -1837,7 +1837,25 @@ jobs:
         }
         """
         assert s.count(anchor)==1
-        p.write_text(s.replace(anchor,helper+anchor))
+        s=s.replace(anchor,helper+anchor)
+        old_match='return !ayazOnly && (id.endsWith(":id/tv_fragment") || label.equals("tv")'
+        new_match='return !ayazOnly && !id.endsWith(":id/tool_bar_title") && (id.endsWith(":id/tv_fragment") || label.equals("tv")'
+        assert s.count(old_match)==1
+        s=s.replace(old_match,new_match)
+        old_select='if(item==null)item=locate(root,false);'
+        new_select='if(item==null)item=findTvTab(root);\n            if(item==null)item=locate(root,false);'
+        assert s.count(old_select)==1
+        s=s.replace(old_select,new_select)
+        tab_helper="""    private AccessibilityNodeInfo findTvTab(AccessibilityNodeInfo n) {
+            if(n==null)return null;
+            if(n.isVisibleToUser() && String.valueOf(n.getViewIdResourceName()).endsWith(":id/tv_fragment"))return n;
+            for(int i=0;i<n.getChildCount();i++){
+                AccessibilityNodeInfo found=findTvTab(n.getChild(i));if(found!=null)return found;
+            }
+            return null;
+        }
+        """
+        p.write_text(s.replace(anchor,tab_helper+anchor))
         print('AYAZ UI navigation: dismiss observed update dialog and open overflow menu')
         LEVO_TV_FIX
         test -s overlay/prepare.py
