@@ -1,0 +1,15 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const src=fs.readFileSync(process.argv[2],'utf8');
+assert(src.includes('strict-origin-when-cross-origin'));
+const bodies=[...src.matchAll(/<script>([\s\S]+?)<\/script>/g)];assert.equal(bodies.length,1);
+const status={textContent:''};let config;
+const fake={getCurrentTime:()=>7};
+const ctx={document:{getElementById:()=>status},setTimeout:()=>{},YT:{Player:function(id,c){config=c;return fake}}};ctx.window=ctx;vm.createContext(ctx);
+vm.runInContext(bodies[0][1].replace('__VIDEO_ID__','M7lc1UVf-VE').replace('__ORIGIN__','https://tr.levo.fermata.auto'),ctx);
+ctx.onYouTubeIframeAPIReady();assert.equal(config.videoId,'M7lc1UVf-VE');assert.equal(config.playerVars.controls,1);assert.equal(config.playerVars.autoplay,0);assert.equal(config.playerVars.origin,'https://tr.levo.fermata.auto');
+config.events.onReady();assert.equal(ctx.levoPlayerState,'ready');
+config.events.onStateChange({data:1});assert.equal(ctx.levoPlayerState,'playing');assert.equal(ctx.levoPlayerTime(),7);
+config.events.onStateChange({data:2});assert.equal(ctx.levoPlayerState,'paused');
+config.events.onError({data:153});assert.equal(ctx.levoPlayerError,153);assert.equal(ctx.levoPlayerState,'error');assert(status.textContent.includes('YouTube'));
+config.events.onAutoplayBlocked();assert.equal(ctx.levoPlayerState,'blocked');
+console.log('PASS: official iframe configuration, callbacks and error UI in simulated JS harness; not actual video.');
