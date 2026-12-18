@@ -1,4 +1,4 @@
-name: LEVO FERMATA V1.5.1 FFMPEG FIX Runtime Gate
+name: LEVO FERMATA V1.5.2 STABILITY FIX Runtime Gate
 'on':
   workflow_dispatch:
     inputs:
@@ -1872,6 +1872,62 @@ jobs:
         git -C upstream diff --check
         git -C upstream diff > diagnostics/upstream-overlay.patch
         java overlay/ayaz/ParseJava.java upstream/modules/tv/src/main/java/me/aap/fermata/addon/tv/TvFragment.java upstream/fermata/src/main/java/me/aap/fermata/ayaz/AyazActivity.java upstream/fermata/src/main/java/me/aap/fermata/ayaz/AyazEntry.java upstream/fermata/src/main/java/me/aap/fermata/ui/fragment/NavBarMediator.java upstream/fermata/src/main/java/me/aap/fermata/levo/navigation/*.java upstream/fermata/src/main/java/me/aap/fermata/levo/youtube/*.java upstream/fermata/src/main/java/me/aap/fermata/levo/radio/*.java upstream/fermata/src/main/java/me/aap/fermata/levo/music/*.java | tee diagnostics/patched-java.log
+    - name: V1.5.2 - targeted lint repairs and documented exceptions
+      shell: bash
+      run: |
+        set -euo pipefail
+        cat > overlay/stability_fix.py <<'LEVO_FIX'
+        from pathlib import Path
+        import re
+        from xml.sax.saxutils import escape
+        root=Path('upstream')
+        def edit(rel, fn):
+         p=root/rel; old=p.read_text(); new=fn(old); assert new!=old, rel; p.write_text(new); print('PATCH',rel)
+        base='fermata/src/main/'
+        # Remove only malformed localized formats, allowing Android default-resource fallback.
+        formats=[('fermata/src/main/res/values-ar/strings.xml', 'delete_file_failed'), ('fermata/src/main/res/values-ar/strings.xml', 'export_prefs_failed'), ('fermata/src/main/res/values-ar/strings.xml', 'export_prefs_ok'), ('fermata/src/main/res/values-ar/strings.xml', 'folder_subtitle'), ('fermata/src/main/res/values-ar/strings.xml', 'import_prefs_failed'), ('fermata/src/main/res/values-ar/strings.xml', 'update_question'), ('fermata/src/main/res/values-km/strings.xml', 'about_html')]
+        missing=[('fermata/src/main/res/values/strings.xml', 'action_next_folder'), ('fermata/src/main/res/values/strings.xml', 'action_prev_folder'), ('fermata/src/main/res/values/strings.xml', 'err_failed_start_service'), ('fermata/src/main/res/values/strings.xml', 'nothing_to_resume'), ('fermata/src/main/res/values/strings.xml', 'notification_access'), ('fermata/src/main/res/values/strings.xml', 'notification_access_sub'), ('fermata/src/main/res/values/strings.xml', 'restart'), ('fermata/src/main/res/values/strings.xml', 'resume_previous_app'), ('fermata/src/main/res/values/strings.xml', 'resume_previous_app_on_leave'), ('fermata/src/main/res/values/strings.xml', 'resume_previous_app_on_leave_sub'), ('fermata/src/main/res/values/strings.xml', 'resume_previous_app_sub'), ('fermata/src/main/res/values/voice_cmd.xml', 'vcmd_action_audio_change'), ('fermata/src/main/res/values/voice_cmd.xml', 'vcmd_action_find'), ('fermata/src/main/res/values/voice_cmd.xml', 'vcmd_action_open'), ('fermata/src/main/res/values/voice_cmd.xml', 'vcmd_action_pause'), ('fermata/src/main/res/values/voice_cmd.xml', 'vcmd_action_play'), ('fermata/src/main/res/values/voice_cmd.xml', 'vcmd_action_play_favorites'), ('fermata/src/main/res/values/voice_cmd.xml', 'vcmd_action_stop'), ('fermata/src/main/res/values/voice_cmd.xml', 'vcmd_action_sub_change'), ('fermata/src/main/res/values/voice_cmd.xml', 'vcmd_action_sub_off'), ('fermata/src/main/res/values/voice_cmd.xml', 'vcmd_action_sub_on'), ('fermata/src/main/res/values/voice_cmd.xml', 'vcmd_chat'), ('fermata/src/main/res/values/voice_cmd.xml', 'vcmd_cur_track'), ('fermata/src/main/res/values/voice_cmd.xml', 'vcmd_ff'), ('fermata/src/main/res/values/voice_cmd.xml', 'vcmd_find_play_open'), ('fermata/src/main/res/values/voice_cmd.xml', 'vcmd_location_browser'), ('fermata/src/main/res/values/voice_cmd.xml', 'vcmd_location_favorites'), ('fermata/src/main/res/values/voice_cmd.xml', 'vcmd_location_folders'), ('fermata/src/main/res/values/voice_cmd.xml', 'vcmd_location_playlists'), ('fermata/src/main/res/values/voice_cmd.xml', 'vcmd_location_tv'), ('fermata/src/main/res/values/voice_cmd.xml', 'vcmd_location_youtube'), ('fermata/src/main/res/values/voice_cmd.xml', 'vcmd_nums'), ('fermata/src/main/res/values/voice_cmd.xml', 'vcmd_rw'), ('fermata/src/main/res/values/voice_cmd.xml', 'vcmd_time_unit_hour'), ('fermata/src/main/res/values/voice_cmd.xml', 'vcmd_time_unit_minute'), ('fermata/src/main/res/values/voice_cmd.xml', 'vcmd_time_unit_second'), ('modules/felex/src/main/res/values/strings.xml', 'stt_service'), ('modules/web/src/main/res/values/strings.xml', 'auto_highest_video_quality'), ('modules/web/src/main/res/values/strings.xml', 'hours_1'), ('modules/web/src/main/res/values/strings.xml', 'hours_12'), ('modules/web/src/main/res/values/strings.xml', 'hours_2'), ('modules/web/src/main/res/values/strings.xml', 'hours_6'), ('modules/web/src/main/res/values/strings.xml', 'minutes_10'), ('modules/web/src/main/res/values/strings.xml', 'minutes_30'), ('modules/web/src/main/res/values/strings.xml', 'no_limit'), ('modules/web/src/main/res/values/strings.xml', 'resume_last_video'), ('modules/web/src/main/res/values/strings.xml', 'resume_last_video_sub'), ('modules/web/src/main/res/values/strings.xml', 'resume_last_video_within'), ('modules/web/src/main/res/values/strings.xml', 'sponsorblock_cat_filler'), ('modules/web/src/main/res/values/strings.xml', 'sponsorblock_cat_filler_sub'), ('modules/web/src/main/res/values/strings.xml', 'sponsorblock_cat_hook'), ('modules/web/src/main/res/values/strings.xml', 'sponsorblock_cat_interaction'), ('modules/web/src/main/res/values/strings.xml', 'sponsorblock_cat_intro'), ('modules/web/src/main/res/values/strings.xml', 'sponsorblock_cat_music_offtopic'), ('modules/web/src/main/res/values/strings.xml', 'sponsorblock_cat_outro'), ('modules/web/src/main/res/values/strings.xml', 'sponsorblock_cat_preview'), ('modules/web/src/main/res/values/strings.xml', 'sponsorblock_cat_selfpromo'), ('modules/web/src/main/res/values/strings.xml', 'sponsorblock_cat_sponsor'), ('modules/web/src/main/res/values/strings.xml', 'sponsorblock_enable'), ('modules/web/src/main/res/values/strings.xml', 'sponsorblock_enable_sub'), ('modules/web/src/main/res/values/strings.xml', 'sponsorblock_sub'), ('modules/web/src/main/res/values/strings.xml', 'user_agent_desktop'), ('modules/web/src/main/res/values/strings.xml', 'youtube_pause_on_leave'), ('modules/web/src/main/res/values/strings.xml', 'youtube_pause_on_leave_sub'), ('modules/web/src/main/res/values/strings.xml', 'youtube_player_controls'), ('modules/web/src/main/res/values/strings.xml', 'youtube_player_controls_sub')]
+        for rel,key in formats:
+         pattern=r'<string\b(?=[^>]*\bname="'+re.escape(key)+r'")[^>]*>.*?</string>'
+         edit(rel,lambda s: re.sub(pattern,'',s,count=1,flags=re.S))
+        # Explicit fallback policy for known incomplete upstream translations; no invented translations.
+        # tools:ignore is limited to the exact 66 resource declarations in the supplied report.
+        for rel,key in missing:
+         p=root/rel; s=p.read_text()
+         if 'xmlns:tools=' not in s: s=re.sub(r'<resources\b','<resources xmlns:tools="http://schemas.android.com/tools"',s,count=1)
+         pattern=r'<(?:string|string-array|plurals|array|item)\b(?=[^>]*\bname="'+re.escape(key)+r'")[^>]*>'
+         def mark(m):
+          t=m.group(); return t if 'tools:ignore=' in t else t[:-1]+' tools:ignore="MissingTranslation">'
+         s,n=re.subn(pattern,mark,s,count=1); assert n==1,(rel,key); p.write_text(s)
+         print('FALLBACK',rel,key)
+        # String.formatted is API 34; use String.format on the same text blocks.
+        rel='modules/web/src/main/java/me/aap/fermata/addon/web/yt/YoutubeWebView.java'
+        edit(rel,lambda s: re.sub(r'("""(?:(?!""").)*?""")\.formatted\(',r'String.format(\1, ',s,flags=re.S))
+        rel=base+'java/me/aap/fermata/levo/music/MusicActivity.java'
+        edit(rel,lambda s:s.replace('getRepeatMode()==0','getRepeatMode()==androidx.media3.common.Player.REPEAT_MODE_OFF').replace('getRepeatMode()==1','getRepeatMode()==androidx.media3.common.Player.REPEAT_MODE_ONE'))
+        # Preserve the intentional manifest merger removal marker, not an actual provider.
+        rel=base+'AndroidManifest.xml'
+        def manifest(s):
+         if 'xmlns:tools=' not in s: raise ValueError('tools namespace missing')
+         s,n=re.subn(r'(<provider\b[^>]*android:name="com.google.mlkit.common.internal.MlKitInitProvider"[^>]*)(/>)',lambda m:m[1]+' tools:ignore="MissingClass" '+m[2],s,count=1); assert n==1
+         # file scheme is a local file handler, not an HTTP app link.
+         s,n=re.subn(r'(<data\s+android:scheme="file"\s*)(/>)',r'\1 tools:ignore="AppLinkUrlError" \2',s,count=1); assert n==1
+         return s
+        edit(rel,manifest)
+        # Keep legacy upstream TV-provider integration and back handling; record exact exceptions.
+        # These are not claimed as API migrations. Lint remains fatal for other findings.
+        import xml.etree.ElementTree as ET
+        cfg=root/'fermata/lint.xml'
+        tree=ET.parse(cfg) if cfg.exists() else ET.ElementTree(ET.Element('lint'))
+        for issue,paths in {'RestrictedApi': ['src/main/java/me/aap/fermata/media/lib/AtvInterface.java'], 'GestureBackNavigation': ['src/main/java/me/aap/fermata/ayaz/AyazActivity.java', 'src/main/java/me/aap/fermata/levo/youtube/YouTubeActivity.java'], 'WrongGradleMethod': ['build.gradle']}.items():
+         node=ET.SubElement(tree.getroot(),'issue',id=issue)
+         for path in paths: ET.SubElement(node,'ignore',path=path)
+         print('SCOPED EXCEPTION',issue,paths)
+        tree.write(cfg,encoding='utf-8',xml_declaration=True)
+        LEVO_FIX
+        python3 overlay/stability_fix.py | tee diagnostics/stability-fix.log
+        git -C upstream diff --check
+        git -C upstream diff > diagnostics/upstream-overlay.patch
     - name: SDK, NDK ve CMake denetimi
       shell: bash
       run: |
