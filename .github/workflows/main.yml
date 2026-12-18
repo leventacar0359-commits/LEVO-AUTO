@@ -1,4 +1,4 @@
-name: LEVO FERMATA V1.5.8 YOUTUBE PLAYBACK DIAGNOSTICS FIX Runtime Gate
+name: LEVO FERMATA V1.5.9 EMULATOR STABILITY FIX Runtime Gate
 'on':
   workflow_dispatch:
     inputs:
@@ -1855,9 +1855,29 @@ jobs:
             return null;
         }
         """
-        p.write_text(s.replace(anchor,tab_helper+anchor))
+        s=s.replace(anchor,tab_helper+anchor)
+        a='            AccessibilityNodeInfo item=locate(root,true);'
+        assert a in s
+        s=s.replace(a,"""            AccessibilityNodeInfo wait=findSystemWait(root);
+            if(wait!=null){click(wait);SystemClock.sleep(1500);continue;}
+            AccessibilityNodeInfo item=locate(root,true);""",1)
+        helper2="""    private AccessibilityNodeInfo findSystemWait(AccessibilityNodeInfo n) {
+            if(n==null)return null;
+            if("android".equals(String.valueOf(n.getPackageName())) && "android:id/aerr_wait".equals(n.getViewIdResourceName()) && n.isVisibleToUser())return n;
+            for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo x=findSystemWait(n.getChild(i));if(x!=null)return x;}
+            return null;
+        }
+        """
+        p.write_text(s.replace(anchor,helper2+anchor))
         print('AYAZ UI navigation: dismiss observed update dialog and open overflow menu')
         LEVO_TV_FIX
+        python3 - <<'LEVO_SCREEN'
+        from pathlib import Path
+        p=Path('overlay/tests/runtime/run_emulator.sh')
+        s=p.read_text(); a='collect() {\n'
+        assert s.count(a)==1
+        p.write_text(s.replace(a,a+'  adb exec-out screencap -p > diagnostics/emulator-screen.png 2>/dev/null || true\n'))
+        LEVO_SCREEN
         python3 - <<'LEVO_YT_FIX'
         from pathlib import Path
         p=Path('overlay/tests/runtime/Smoke.java')
@@ -2193,6 +2213,16 @@ jobs:
         print('PASS: signed APK contains AYAZ EDA TV UI and dex files')
         PYAPK
         sha256sum "$apk" | tee artifact/SHA256SUMS.txt
+    - name: Signed APK - runtime verification pending
+      uses: actions/upload-artifact@v4
+      with:
+        name: LEVO-V1.5.9-APK-UNVERIFIED
+        path: |
+          artifact/*.apk
+          artifact/SHA256SUMS.txt
+          diagnostics/apk-signature.log
+        if-no-files-found: error
+        retention-days: 7
     - name: Android emülatörü — KVM hazırlığı
       id: kvm
       shell: bash
@@ -2225,7 +2255,13 @@ jobs:
         disable-animations: true
         emulator-options: ${{ steps.kvm.outputs.accel }} -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
         emulator-boot-timeout: 1800
-        script: bash overlay/tests/runtime/run_emulator.sh
+        script: |
+          adb wait-for-device
+          adb shell am force-stop com.google.android.apps.nexuslauncher
+          adb shell input keyevent 82
+          adb shell settings put global show_first_crash_dialog 0
+          adb shell settings put secure anr_show_background 0
+          bash overlay/tests/runtime/run_emulator.sh
     - name: Test geçidi — gerçek APK onayı
       shell: bash
       run: |
