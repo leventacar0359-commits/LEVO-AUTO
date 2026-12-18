@@ -1,4 +1,4 @@
-name: LEVO FERMATA V1.7 PERMISSION AND UI FIX Runtime Gate
+name: LEVO FERMATA V1.8 ALL PERMISSIONS AND RUNTIME FIX Runtime Gate
 'on':
   workflow_dispatch:
     inputs:
@@ -626,23 +626,32 @@ jobs:
         a='  adb shell pm clear "$target" | tee "diagnostics/reset-$attempt.log"'
         assert s.count(a)==1
         s=s.replace(a,a+"""
-          # pm clear revokes runtime grants; restore notification grant before launch.
-          adb shell pm grant "$target" android.permission.POST_NOTIFICATIONS
+          # Disposable CI emulator only: restore declared runtime grants after pm clear.
+          adb shell dumpsys package "$target" > "diagnostics/permissions-before-$attempt.log"
+          for permission in POST_NOTIFICATIONS READ_MEDIA_IMAGES READ_MEDIA_VIDEO READ_MEDIA_AUDIO READ_MEDIA_VISUAL_USER_SELECTED ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION BLUETOOTH_CONNECT READ_PHONE_STATE CAMERA RECORD_AUDIO ACCESS_MEDIA_LOCATION READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do
+            if grep -Eq "android.permission.$permission: granted=" "diagnostics/permissions-before-$attempt.log"; then
+              adb shell pm grant "$target" "android.permission.$permission" >> "diagnostics/grants-$attempt.log" 2>&1 || echo "Grant unavailable: $permission" >> "diagnostics/grants-$attempt.log"
+            fi
+          done
           adb shell dumpsys package "$target" > "diagnostics/permissions-$attempt.log"
-          grep -E 'android.permission.POST_NOTIFICATIONS: granted=true' "diagnostics/permissions-$attempt.log"
+          for permission in POST_NOTIFICATIONS READ_MEDIA_IMAGES READ_MEDIA_VIDEO READ_MEDIA_AUDIO; do
+            if grep -Eq "android.permission.$permission: granted=" "diagnostics/permissions-before-$attempt.log"; then
+              grep -E "android.permission.$permission: granted=true" "diagnostics/permissions-$attempt.log"
+            fi
+          done
           adb shell input keyevent 82""")
         p.write_text(s)
         p=Path('overlay/tests/runtime/Smoke.java')
         s=p.read_text()
         a='    private Activity enterTv() throws Exception {'
         assert s.count(a)==1
-        helper="""    private AccessibilityNodeInfo notificationAllow(AccessibilityNodeInfo n) {
+        helper="""    private AccessibilityNodeInfo runtimePermissionAllow(AccessibilityNodeInfo n) {
             if(n==null)return null;
             String pkg=String.valueOf(n.getPackageName());
             String id=String.valueOf(n.getViewIdResourceName());
-            if(n.isVisibleToUser() && (pkg.equals("com.android.permissioncontroller") || pkg.equals("com.google.android.permissioncontroller")) && id.endsWith(":id/permission_allow_button"))return n;
+            if(n.isVisibleToUser() && (pkg.equals("com.android.permissioncontroller") || pkg.equals("com.google.android.permissioncontroller")) && (id.endsWith(":id/permission_allow_all_button") || id.endsWith(":id/permission_allow_foreground_only_button") || id.endsWith(":id/permission_allow_button") || id.endsWith(":id/permission_allow_one_time_button")))return n;
             for(int i=0;i<n.getChildCount();i++){
-                AccessibilityNodeInfo found=notificationAllow(n.getChild(i));if(found!=null)return found;
+                AccessibilityNodeInfo found=runtimePermissionAllow(n.getChild(i));if(found!=null)return found;
             }
             return null;
         }
@@ -651,7 +660,7 @@ jobs:
         a='            AccessibilityNodeInfo root=ui.getRootInActiveWindow();'
         assert s.count(a)>=1
         s=s.replace(a,a+"""
-                    AccessibilityNodeInfo permission=notificationAllow(root);
+                    AccessibilityNodeInfo permission=runtimePermissionAllow(root);
                     if(permission!=null){Log.i(TAG,"CI permission dialog: "+describe(permission));click(permission);SystemClock.sleep(1500);continue;}
         """,1)
         p.write_text(s)
@@ -955,7 +964,7 @@ jobs:
           test "${#universal[@]}" -eq 1; apk="${universal[0]}"
         fi
         test -s "$apk"
-        cp "$apk" "artifact/LEVO-FERMATA-AYAZ-YANDEX-YOUTUBE-RADYO-MUZIK-V1.7-$VARIANT-universal.apk"
+        cp "$apk" "artifact/LEVO-FERMATA-AYAZ-YANDEX-YOUTUBE-RADYO-MUZIK-V1.8-$VARIANT-universal.apk"
     - name: APK imza, kimlik ve gömülü TV kontrolü
       shell: bash
       run: |
@@ -1001,7 +1010,7 @@ jobs:
     - name: Signed APK - runtime verification pending
       uses: actions/upload-artifact@v4
       with:
-        name: LEVO-V1.7-APK-UNVERIFIED
+        name: LEVO-V1.8-APK-UNVERIFIED
         path: |
           artifact/*.apk
           artifact/SHA256SUMS.txt
@@ -1061,13 +1070,13 @@ jobs:
         cp upstream/LICENSE artifact/FERMATA-LICENSE.txt
         cp overlay/README.txt artifact/README.txt
         # Complete corresponding source, including submodule working trees, excluding local credentials/build outputs.
-        tar --exclude='.git' --exclude='.gradle' --exclude='*/build' --exclude='local.properties' --exclude='*.jks' -czf artifact/LEVO-FERMATA-AYAZ-YANDEX-YOUTUBE-RADYO-MUZIK-V1.7-Corresponding-Source.tar.gz upstream overlay
+        tar --exclude='.git' --exclude='.gradle' --exclude='*/build' --exclude='local.properties' --exclude='*.jks' -czf artifact/LEVO-FERMATA-AYAZ-YANDEX-YOUTUBE-RADYO-MUZIK-V1.8-Corresponding-Source.tar.gz upstream overlay
         cp diagnostics/signing-mode.txt artifact/signing-mode.txt
         cp diagnostics/apk-signature.log diagnostics/apk-badging.log artifact/
     - name: APK + lisans + kaynak (zorunlu Android testi geçerse)
       uses: actions/upload-artifact@v4
       with:
-        name: LEVO-FERMATA-AYAZ-YANDEX-YOUTUBE-RADYO-MUZIK-V1.7-APK
+        name: LEVO-FERMATA-AYAZ-YANDEX-YOUTUBE-RADYO-MUZIK-V1.8-APK
         path: artifact/
         if-no-files-found: error
         retention-days: 14
@@ -1075,7 +1084,7 @@ jobs:
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: LEVO-FERMATA-AYAZ-YANDEX-YOUTUBE-RADYO-MUZIK-V1.7-DIAGNOSTICS
+        name: LEVO-FERMATA-AYAZ-YANDEX-YOUTUBE-RADYO-MUZIK-V1.8-DIAGNOSTICS
         path: |
           diagnostics/
           upstream/fermata/build/reports/lint-results*
