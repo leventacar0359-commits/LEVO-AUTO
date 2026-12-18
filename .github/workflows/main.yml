@@ -1,4 +1,4 @@
-name: LEVO FERMATA V1.5.6 AYAZ TV SELECTOR FIX Runtime Gate
+name: LEVO FERMATA V1.5.7 AYAZ DIRECT ENTRY FIX Runtime Gate
 'on':
   workflow_dispatch:
     inputs:
@@ -1843,7 +1843,7 @@ jobs:
         assert s.count(old_match)==1
         s=s.replace(old_match,new_match)
         old_select='if(item==null)item=locate(root,false);'
-        new_select='if(item==null)item=findTvTab(root);\n            if(item==null)item=locate(root,false);'
+        new_select='if(item==null)item=locateNav(root,true);\n            if(item==null)item=findTvTab(root);\n            if(item==null)item=locate(root,false);'
         assert s.count(old_select)==1
         s=s.replace(old_select,new_select)
         tab_helper="""    private AccessibilityNodeInfo findTvTab(AccessibilityNodeInfo n) {
@@ -1922,6 +1922,32 @@ jobs:
       run: |
         set -euo pipefail
         python3 overlay/prepare.py upstream | tee diagnostics/patch.log
+        python3 - <<'LEVO_DIRECT'
+        from pathlib import Path
+        p=Path('upstream/fermata/src/main/java/me/aap/fermata/ui/fragment/NavBarMediator.java')
+        s=p.read_text()
+        e='me.aap.fermata.ayaz.AyazEntry'
+        def add(old,new):
+         global s
+         assert s.count(old)==1,old
+         s=s.replace(old,new,1)
+        add('case "menu":','case "levo_ayaz":\n                    if ('+e+'.isAllowed(ctx)) items.add(create(ctx, R.id.levo_ayaz_tv, R.drawable.ayaz_tv_logo, R.string.levo_ayaz_tv, items.size() < max));\n                    continue;\n                case "menu":')
+        for method in ('itemSelected','itemReselected'):
+         a='public void '+method+'(View item, int id, ActivityDelegate a) {'
+         add(a,a+'\n        if (id == R.id.levo_ayaz_tv) { '+e+'.open(item.getContext()); return; }')
+        a='protected boolean extItemSelected(OverlayMenuItem item) {'
+        add(a,a+'\n        if (item.getItemId() == R.id.levo_ayaz_tv) return '+e+'.open(item.getContext());')
+        a='int itemId = item.getItemId();'
+        add(a,a+'\n        if (itemId == R.id.levo_ayaz_tv) return '+e+'.open(item.getContext());')
+        a='b.setSelectionHandler(this);'
+        add(a,a+'\n            if (!a.isCarActivity() && '+e+'.isAllowed(a.getContext())) b.addItem(R.id.levo_ayaz_tv, R.drawable.ayaz_tv_logo, R.string.levo_ayaz_tv);')
+        a='names.add("folders");'
+        add(a,a+'\n        if ('+e+'.isAllowed(nb.getContext())) names.add("levo_ayaz"); else names.remove("levo_ayaz");')
+        a='else if (id == R.id.menu) return "menu";'
+        add(a,'else if (id == R.id.levo_ayaz_tv) return "levo_ayaz";\n        '+a)
+        p.write_text(s)
+        print('AYAZ direct native navigation and menu entry installed')
+        LEVO_DIRECT
         git -C upstream diff --check
         git -C upstream diff > diagnostics/upstream-overlay.patch
         java overlay/ayaz/ParseJava.java upstream/modules/tv/src/main/java/me/aap/fermata/addon/tv/TvFragment.java upstream/fermata/src/main/java/me/aap/fermata/ayaz/AyazActivity.java upstream/fermata/src/main/java/me/aap/fermata/ayaz/AyazEntry.java upstream/fermata/src/main/java/me/aap/fermata/ui/fragment/NavBarMediator.java upstream/fermata/src/main/java/me/aap/fermata/levo/navigation/*.java upstream/fermata/src/main/java/me/aap/fermata/levo/youtube/*.java upstream/fermata/src/main/java/me/aap/fermata/levo/radio/*.java upstream/fermata/src/main/java/me/aap/fermata/levo/music/*.java | tee diagnostics/patched-java.log
