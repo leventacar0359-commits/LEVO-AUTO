@@ -1,4 +1,4 @@
-name: LEVO FERMATA V1.5.7 AYAZ DIRECT ENTRY FIX Runtime Gate
+name: LEVO FERMATA V1.5.8 YOUTUBE PLAYBACK DIAGNOSTICS FIX Runtime Gate
 'on':
   workflow_dispatch:
     inputs:
@@ -1858,6 +1858,42 @@ jobs:
         p.write_text(s.replace(anchor,tab_helper+anchor))
         print('AYAZ UI navigation: dismiss observed update dialog and open overflow menu')
         LEVO_TV_FIX
+        python3 - <<'LEVO_YT_FIX'
+        from pathlib import Path
+        p=Path('overlay/tests/runtime/Smoke.java')
+        s=p.read_text()
+        old='        eventually(web,"levoPlayerState===\'playing\' && levoPlayerError===0 && levoPlayerTime()>2 && player.getVideoData().video_id===\'M7lc1UVf-VE\'",120,"youtube_actual_video_playback_progress");'
+        new="""        long playDeadline=SystemClock.elapsedRealtime()+120000;
+                boolean progressed=false;
+                while(SystemClock.elapsedRealtime()<playDeadline){
+                    String state=js(web,"return JSON.stringify({state:levoPlayerState,error:levoPlayerError,time:levoPlayerTime(),video:player.getVideoData().video_id});");
+                    Log.i(TAG,"YouTube playback probe: "+state);
+                    if("true".equals(js(web,"return levoPlayerState==='playing' && levoPlayerError===0 && levoPlayerTime()>2 && player.getVideoData().video_id==='M7lc1UVf-VE';"))){progressed=true;break;}
+                    if("true".equals(js(web,"return levoPlayerError!==0;")))break;
+                    SystemClock.sleep(2000);
+                }
+                check(progressed,"youtube_actual_video_playback_progress");"""
+        assert s.count(old)==1
+        s=s.replace(old,new)
+        old='        float[] xy=coords.get();if(!tap(xy[0],xy[1]))throw new AssertionError("YouTube play tap failed");'
+        new="""        String bounds=js(web,"const r=document.querySelector('iframe').getBoundingClientRect();return [(r.left+r.width/2)/innerWidth,(r.top+r.height/2)/innerHeight];");
+                org.json.JSONArray fractions=new org.json.JSONArray(bounds);
+                runOnMainSync(()->{int[] pos=new int[2];web.getLocationOnScreen(pos);coords.set(new float[]{pos[0]+web.getWidth()*(float)fractions.optDouble(0,0.5),pos[1]+web.getHeight()*(float)fractions.optDouble(1,0.5)});});
+                float[] xy=coords.get();Log.i(TAG,"YouTube iframe tap: "+xy[0]+","+xy[1]);if(!tap(xy[0],xy[1]))throw new AssertionError("YouTube play tap failed");"""
+        assert s.count(old)==1
+        s=s.replace(old,new)
+        p.write_text(s)
+        p=Path('overlay/youtube/player.html')
+        s=p.read_text()
+        old="onReady:()=>{window.levoPlayerReady=true;status('ready','')}"
+        new="onReady:()=>{window.levoPlayerReady=true;status('ready','');console.info('LEVO YouTube ready')}"
+        assert s.count(old)==1
+        s=s.replace(old,new).replace("onError:e=>{window.levoPlayerError=Number(e.data)||-1;", "onError:e=>{window.levoPlayerError=Number(e.data)||-1;console.error('LEVO YouTube error '+window.levoPlayerError);")
+        p.write_text(s)
+        p=Path('overlay/youtube/test_player.cjs')
+        s=p.read_text().replace('const ctx={document:', 'const ctx={console,document:')
+        p.write_text(s)
+        LEVO_YT_FIX
         test -s overlay/prepare.py
         test -s overlay/ayaz/AyazActivity.java
         test -s overlay/navigation/NavigationActivity.java
