@@ -1,4 +1,4 @@
-name: LEVO FERMATA V1.5 MUZIK DSP Runtime Gate
+name: LEVO FERMATA V1.5.1 FFMPEG FIX Runtime Gate
 'on':
   workflow_dispatch:
     inputs:
@@ -1910,6 +1910,18 @@ jobs:
             [ -z "$cmake_bin" ] || echo "$cmake_bin" >> "$GITHUB_PATH"
         fi
         df -h | tee diagnostics/disk-sdk.log
+    - name: FFmpeg dependency and MP3 encoder preflight
+      shell: bash
+      run: |
+        set -euo pipefail
+        if ! command -v ffmpeg >/dev/null 2>&1; then
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+        fi
+        ffmpeg -version | tee diagnostics/ffmpeg-version.log
+        ffmpeg -hide_banner -encoders > diagnostics/ffmpeg-encoders.log 2>&1
+        grep -w libmp3lame diagnostics/ffmpeg-encoders.log
+        grep -w png diagnostics/ffmpeg-encoders.log
     - name: APK imzası — kalıcı anahtar varsa kullan
       shell: bash
       run: |
