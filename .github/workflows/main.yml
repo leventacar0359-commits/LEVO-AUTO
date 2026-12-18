@@ -1,4 +1,4 @@
-name: LEVO FERMATA V1.5.2 STABILITY FIX Runtime Gate
+name: LEVO FERMATA V1.5.4 KVM FIX Runtime Gate
 'on':
   workflow_dispatch:
     inputs:
@@ -2079,13 +2079,27 @@ jobs:
         PYAPK
         sha256sum "$apk" | tee artifact/SHA256SUMS.txt
     - name: Android emülatörü — KVM hazırlığı
+      id: kvm
       shell: bash
       run: |
         set -euo pipefail
-        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-        sudo udevadm control --reload-rules
-        sudo udevadm trigger --name-match=kvm
-        test -r /dev/kvm && test -w /dev/kvm
+        {
+          ls -l /dev/kvm || true
+          if [ ! -c /dev/kvm ]; then
+            sudo modprobe kvm || true
+            sudo modprobe kvm_intel || sudo modprobe kvm_amd || true
+          fi
+          if [ -c /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm || true
+          fi
+          if [ -c /dev/kvm ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo 'KVM accessible'
+            echo 'accel=-accel auto' >> "$GITHUB_OUTPUT"
+          else
+            echo 'KVM unavailable; software emulation, runtime tests remain mandatory'
+            echo 'accel=-accel off' >> "$GITHUB_OUTPUT"
+          fi
+        } 2>&1 | tee diagnostics/kvm.log
     - name: Android 15 — TV, Yandex, YouTube, canlı radyo ve logo testleri (zorunlu)
       uses: reactivecircus/android-emulator-runner@v2
       with:
@@ -2094,8 +2108,8 @@ jobs:
         arch: x86_64
         profile: pixel_5
         disable-animations: true
-        emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-        emulator-boot-timeout: 900
+        emulator-options: ${{ steps.kvm.outputs.accel }} -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+        emulator-boot-timeout: 1800
         script: bash overlay/tests/runtime/run_emulator.sh
     - name: Test geçidi — gerçek APK onayı
       shell: bash
