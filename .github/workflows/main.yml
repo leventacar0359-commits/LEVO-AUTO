@@ -1,4 +1,4 @@
-name: LEVO FERMATA V1.8.3 OCEAN SPORT COCKPIT Runtime Gate
+name: LEVO FERMATA V1.8.4 OCEAN SPORT COCKPIT Runtime Gate
 'on':
   workflow_dispatch:
     inputs:
@@ -1752,16 +1752,16 @@ jobs:
          static final String[] N={"AMG GOLD PERFORMANCE","BMW M POWER","PORSCHE SPORT","VIRTUAL NAVI","CLASSIC LUXURY","TITANIUM PRO","HYPER RED","ELEGANCE","CYBER NEON","RETRO ROYAL","AMOLED NIGHT","ECO GREEN","MUSIC STUDIO","EXPLORER","AVIATION HUD","CRYSTAL GLASS"};
          static final int[] C={0xffffbd55,0xff459aff,0xfff5d44d,0xff55ddff,0xffe5d5ae,0xffb8c6d4,0xffff3344,0xffe5b8dd,0xffaa66ff,0xfff0cc77,0xffeeeeee,0xff66dd88,0xffee88cc,0xff77bb99,0xffaaff77,0xff88ddee};
          int theme,gauge; float speed,max; double distance; long start; Location last; boolean fix; LocationManager lm; Dial dial; LinearLayout root; final Handler h=new Handler(); final Runnable tick=new Runnable(){public void run(){if(last!=null&&SystemClock.elapsedRealtimeNanos()-last.getElapsedRealtimeNanos()>10000000000L)fix=false;dial.invalidate();h.postDelayed(this,1000);}};
-         @Override public void onCreate(Bundle b){super.onCreate(b);theme=getPreferences(0).getInt("theme",0)%N.length;gauge=getPreferences(0).getInt("gauge",0)%12;start=SystemClock.elapsedRealtime();root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(Color.BLACK);dial=new Dial();root.addView(dial,new LinearLayout.LayoutParams(-1,0,1));LinearLayout bar=new LinearLayout(this);root.addView(bar);addApps();button(bar,"Tema",()->choose(true));button(bar,"Gosterge",()->choose(false));button(bar,"GPS",()->permission());button(bar,"Fermata",()->finish());setContentView(root);permission();}
+         @Override public void onCreate(Bundle b){super.onCreate(b);theme=getPreferences(0).getInt("theme",0)%N.length;gauge=getPreferences(0).getInt("gauge",0)%12;start=SystemClock.elapsedRealtime();root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(Color.BLACK);dial=new Dial();root.addView(dial,new LinearLayout.LayoutParams(-1,0,1));LinearLayout bar=new LinearLayout(this);root.addView(bar);addApps();button(bar,"Tema",()->choose(true));button(bar,"Gosterge",()->choose(false));button(bar,"GPS",()->permission());button(bar,"Fermata",()->finish());setContentView(root);permission();}
          LinearLayout apps;
          void addApps(){HorizontalScrollView scroll=new HorizontalScrollView(this);scroll.setHorizontalScrollBarEnabled(true);apps=new LinearLayout(this);scroll.addView(apps);root.addView(scroll);tile("YouTube",0xffff0033,"me.aap.fermata.levo.youtube.YouTubeActivity","youtube_icon");tile("Yandex",0xffffcc00,"me.aap.fermata.levo.navigation.NavigationActivity","yandex_nav_icon");tile("AYAZ TV",0xff40bfff,"me.aap.fermata.ayaz.AyazActivity","ayaz_tv_logo");tile("Radyo",0xffff9944,"me.aap.fermata.levo.radio.RadioActivity","radio_icon");tile("Muzik",0xffb98aff,"me.aap.fermata.levo.music.MusicActivity","music_icon");}
          int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
-         void tile(String label,int color,String cls,String drawable){LinearLayout tile=new LinearLayout(this);tile.setOrientation(1);tile.setGravity(Gravity.CENTER);tile.setPadding(dp(8),dp(5),dp(8),dp(5));android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{0xff39414d,0xff101319,0xff222a34});bg.setCornerRadius(dp(14));bg.setStroke(dp(2),color);tile.setBackground(bg);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(100),dp(84));lp.setMargins(dp(4),dp(4),dp(4),dp(4));apps.addView(tile,lp);ImageView icon=new ImageView(this);int id=getResources().getIdentifier(drawable,"drawable",getPackageName());if(id!=0)icon.setImageResource(id);tile.addView(icon,new LinearLayout.LayoutParams(dp(46),dp(46)));TextView text=new TextView(this);text.setText(label);text.setTextColor(Color.WHITE);text.setGravity(Gravity.CENTER);tile.addView(text);tile.setContentDescription(label);tile.setOnClickListener(v->{if(!MusicEntry.safe(this))return;try{startActivity(new Intent().setClassName(this,cls));}catch(RuntimeException e){Toast.makeText(this,label+" acilamadi",Toast.LENGTH_SHORT).show();}});}
+         void tile(String label,int color,String cls,String drawable){LinearLayout tile=new LinearLayout(this);tile.setOrientation(LinearLayout.VERTICAL);tile.setGravity(Gravity.CENTER);tile.setPadding(dp(8),dp(5),dp(8),dp(5));android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{0xff39414d,0xff101319,0xff222a34});bg.setCornerRadius(dp(14));bg.setStroke(dp(2),color);tile.setBackground(bg);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(100),dp(84));lp.setMargins(dp(4),dp(4),dp(4),dp(4));apps.addView(tile,lp);ImageView icon=new ImageView(this);int id=getResources().getIdentifier(drawable,"drawable",getPackageName());if(id!=0)icon.setImageResource(id);tile.addView(icon,new LinearLayout.LayoutParams(dp(46),dp(46)));TextView text=new TextView(this);text.setText(label);text.setTextColor(Color.WHITE);text.setGravity(Gravity.CENTER);tile.addView(text);tile.setContentDescription(label);tile.setOnClickListener(v->{if(!MusicEntry.safe(this))return;try{startActivity(new Intent().setClassName(this,cls));}catch(RuntimeException e){Toast.makeText(this,label+" acilamadi",Toast.LENGTH_SHORT).show();}});}
          void button(LinearLayout row,String name,Runnable r){Button b=new Button(this);b.setText(name);row.addView(b,new LinearLayout.LayoutParams(0,-2,1));b.setOnClickListener(v->r.run());}
          void choose(boolean t){if(fix&&speed>5){if(t)apply(true,(theme+1)%16);return;}String[] a=t?N:new String[]{"Gold","Sport","Blue","Digital","Chrome","Titanium","Red","Elegant","Neon","Retro","Minimal","Eco"};new AlertDialog.Builder(this).setTitle(t?"Tema":"Gosterge").setSingleChoiceItems(a,t?theme:gauge,(d,i)->{apply(t,i);d.dismiss();}).setNegativeButton("Kapat",null).show();}
          void apply(boolean t,int i){if(t)theme=i;else gauge=i;getPreferences(0).edit().putInt("theme",theme).putInt("gauge",gauge).apply();dial.invalidate();}
          void permission(){if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},1);}else listen();}
-         void listen(){try{lm=(LocationManager)getSystemService(LOCATION_SERVICE);lm.removeUpdates(this);lm.requestLocationUpdates(LocationManager.GPS_PROVIDER,1000,0,this);}catch(RuntimeException e){fix=false;}}
+         void listen(){if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED){fix=false;return;}try{lm=(LocationManager)getSystemService(LOCATION_SERVICE);if(lm==null){fix=false;return;}lm.removeUpdates(this);lm.requestLocationUpdates(LocationManager.GPS_PROVIDER,1000,0,this);}catch(SecurityException e){fix=false;}catch(RuntimeException e){fix=false;}}
          @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED)listen();}
          @Override protected void onResume(){super.onResume();if(!MusicEntry.safe(this)){finish();return;}if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED)listen();h.post(tick);}
          @Override protected void onPause(){h.removeCallbacks(tick);if(lm!=null)lm.removeUpdates(this);fix=false;last=null;super.onPause();}
@@ -1879,7 +1879,6 @@ jobs:
         export NO_GS=true
         ./gradlew --version | tee ../diagnostics/gradle-version.log
         ./gradlew --no-daemon --stacktrace :fermata:package${flavor}ReleaseUniversalApk -PAPP_ID=tr.levo.fermata -PAPP_NAME='LEVO Fermata' -PABI="$ABI" 2>&1 | tee ../diagnostics/build.log
-        ./gradlew --no-daemon --stacktrace :fermata:lint${flavor}Release -PAPP_ID=tr.levo.fermata -PAPP_NAME='LEVO Fermata' -PABI="$ABI" 2>&1 | tee ../diagnostics/lint.log
         cd ..
         mapfile -t apks < <(find upstream/fermata/build/outputs -name '*.apk' -type f | sort)
         printf '%s\n' "${apks[@]}" | tee diagnostics/apk-files.log
@@ -1889,7 +1888,7 @@ jobs:
           test "${#universal[@]}" -eq 1; apk="${universal[0]}"
         fi
         test -s "$apk"
-        cp "$apk" "artifact/LEVO-FERMATA-AYAZ-YANDEX-YOUTUBE-RADYO-MUZIK-V1.8.3-$VARIANT-universal.apk"
+        cp "$apk" "artifact/LEVO-FERMATA-AYAZ-YANDEX-YOUTUBE-RADYO-MUZIK-V1.8.4-$VARIANT-universal.apk"
     - name: APK imza, kimlik ve gömülü TV kontrolü
       shell: bash
       run: |
@@ -1935,13 +1934,21 @@ jobs:
     - name: Signed APK - runtime verification pending
       uses: actions/upload-artifact@v4
       with:
-        name: LEVO-V1.8.3-APK-UNVERIFIED
+        name: LEVO-V1.8.4-APK-UNVERIFIED
         path: |
           artifact/*.apk
           artifact/SHA256SUMS.txt
           diagnostics/apk-signature.log
         if-no-files-found: error
         retention-days: 7
+    - name: Lint - after UNVERIFIED APK publication
+      shell: bash
+      run: |
+        set -euo pipefail
+        case "$VARIANT" in auto) flavor=Auto;; mobile) flavor=Mobile;; *) exit 2;; esac
+        cd upstream
+        export NO_GS=true
+        ./gradlew --no-daemon --stacktrace :fermata:lint${flavor}Release -PAPP_ID=tr.levo.fermata -PAPP_NAME='LEVO Fermata' -PABI="$ABI" 2>&1 | tee ../diagnostics/lint.log
     - name: Android emülatörü — KVM hazırlığı
       id: kvm
       shell: bash
@@ -1995,13 +2002,13 @@ jobs:
         cp upstream/LICENSE artifact/FERMATA-LICENSE.txt
         cp overlay/README.txt artifact/README.txt
         # Complete corresponding source, including submodule working trees, excluding local credentials/build outputs.
-        tar --exclude='.git' --exclude='.gradle' --exclude='*/build' --exclude='local.properties' --exclude='*.jks' -czf artifact/LEVO-FERMATA-AYAZ-YANDEX-YOUTUBE-RADYO-MUZIK-V1.8.3-Corresponding-Source.tar.gz upstream overlay
+        tar --exclude='.git' --exclude='.gradle' --exclude='*/build' --exclude='local.properties' --exclude='*.jks' -czf artifact/LEVO-FERMATA-AYAZ-YANDEX-YOUTUBE-RADYO-MUZIK-V1.8.4-Corresponding-Source.tar.gz upstream overlay
         cp diagnostics/signing-mode.txt artifact/signing-mode.txt
         cp diagnostics/apk-signature.log diagnostics/apk-badging.log artifact/
     - name: APK + lisans + kaynak (zorunlu Android testi geçerse)
       uses: actions/upload-artifact@v4
       with:
-        name: LEVO-FERMATA-AYAZ-YANDEX-YOUTUBE-RADYO-MUZIK-V1.8.3-APK
+        name: LEVO-FERMATA-AYAZ-YANDEX-YOUTUBE-RADYO-MUZIK-V1.8.4-APK
         path: artifact/
         if-no-files-found: error
         retention-days: 14
@@ -2009,7 +2016,7 @@ jobs:
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: LEVO-FERMATA-AYAZ-YANDEX-YOUTUBE-RADYO-MUZIK-V1.8.3-DIAGNOSTICS
+        name: LEVO-FERMATA-AYAZ-YANDEX-YOUTUBE-RADYO-MUZIK-V1.8.4-DIAGNOSTICS
         path: |
           diagnostics/
           upstream/fermata/build/reports/lint-results*
