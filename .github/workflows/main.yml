@@ -1,4 +1,4 @@
-name: LEVO FERMATA V1.5.4 KVM FIX Runtime Gate
+name: LEVO FERMATA V1.5.5 AYAZ TV ENTRY FIX Runtime Gate
 'on':
   workflow_dispatch:
     inputs:
@@ -1805,6 +1805,41 @@ jobs:
         echo '7f8867a831cedfa0fd5a6a9a76010bc4b3ff4e225afc177ee6a818ee01c7d5b9  diagnostics/overlay.zip' | sha256sum -c - | tee diagnostics/overlay-sha.log
         python3 -m zipfile -t diagnostics/overlay.zip
         python3 -m zipfile -e diagnostics/overlay.zip overlay
+        python3 - <<'LEVO_TV_FIX'
+        from pathlib import Path
+        p = Path('overlay/tests/runtime/Smoke.java')
+        s = p.read_text()
+        old = '            if(item==null)item=locate(root,false);'
+        new = """            AccessibilityNodeInfo cancel = findUpdateCancel(root);
+            if(cancel!=null) {click(cancel);SystemClock.sleep(1200);continue;}
+            if(item==null)item=locate(root,false);
+            if(item==null)item=locateNav(root,true);"""
+        assert s.count(old)==1
+        s=s.replace(old,new)
+        anchor='    private Activity enterTv() throws Exception {'
+        helper="""    private AccessibilityNodeInfo findUpdateCancel(AccessibilityNodeInfo root) {
+            if(root==null || !containsUpdatePrompt(root))return null;
+            return findCancelButton(root);
+        }
+        private boolean containsUpdatePrompt(AccessibilityNodeInfo n) {
+            if(n==null)return false;
+            if(String.valueOf(n.getText()).equalsIgnoreCase("Would you like to update the app?"))return true;
+            for(int i=0;i<n.getChildCount();i++)if(containsUpdatePrompt(n.getChild(i)))return true;
+            return false;
+        }
+        private AccessibilityNodeInfo findCancelButton(AccessibilityNodeInfo n) {
+            if(n==null)return null;
+            if(n.isVisibleToUser() && "android:id/button2".equals(n.getViewIdResourceName()))return n;
+            for(int i=0;i<n.getChildCount();i++){
+                AccessibilityNodeInfo found=findCancelButton(n.getChild(i));if(found!=null)return found;
+            }
+            return null;
+        }
+        """
+        assert s.count(anchor)==1
+        p.write_text(s.replace(anchor,helper+anchor))
+        print('AYAZ UI navigation: dismiss observed update dialog and open overflow menu')
+        LEVO_TV_FIX
         test -s overlay/prepare.py
         test -s overlay/ayaz/AyazActivity.java
         test -s overlay/navigation/NavigationActivity.java
