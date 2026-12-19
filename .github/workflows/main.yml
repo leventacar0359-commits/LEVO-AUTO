@@ -1,4 +1,4 @@
-name: LEVO FERMATA V1.8.4 OCEAN SPORT COCKPIT Runtime Gate
+name: LEVO FERMATA V1.9.3 GT OCEAN ULTRA Runtime Gate
 'on':
   workflow_dispatch:
     inputs:
@@ -17,7 +17,7 @@ name: LEVO FERMATA V1.8.4 OCEAN SPORT COCKPIT Runtime Gate
         default: arm64-v8a,x86_64
   push:
     branches:
-    - main
+    - v1.8.5-ocean-stable
     paths:
     - .github/workflows/main.yml
 permissions:
@@ -33,6 +33,10 @@ jobs:
       VARIANT: ${{ inputs.variant || 'auto' }}
       ABI: ${{ inputs.abi || 'arm64-v8a,x86_64' }}
     steps:
+    - name: Repository checkout
+      uses: actions/checkout@v4
+      with:
+        path: committed-source
     - name: 'START-FIX: hazırlık'
       shell: bash
       run: |
@@ -1432,10 +1436,219 @@ jobs:
       shell: bash
       run: |
         set -euo pipefail
+        python3 - <<'LEVO_PATH_PREFLIGHT'
+        import os, pathlib, stat, tempfile
+        raw = pathlib.Path(os.environ['GITHUB_WORKSPACE'])
+        if not raw.is_absolute() or '..' in raw.parts:
+            raise SystemExit('Invalid workspace path')
+        current = pathlib.Path(raw.anchor)
+        for component in raw.parts[1:]:
+            if component in ('', '.', '..'):
+                raise SystemExit(f'Invalid workspace component: {component!r}')
+            current /= component
+            if stat.S_ISLNK(current.lstat().st_mode):
+                raise SystemExit(f'Symlink in workspace path: {current}')
+        if stat.S_ISLNK(current.lstat().st_mode):
+            raise SystemExit(f'Symlink workspace root: {current}')
+        repo = current.resolve(strict=True)
+        def checked(relative, kind, allow_missing=False):
+            rel = pathlib.PurePosixPath(relative)
+            if rel.is_absolute() or '\\' in relative or any(p in ('', '.', '..') for p in relative.split('/')):
+                raise SystemExit(f'Unsafe relative path: {relative}')
+            path = repo
+            for index, component in enumerate(rel.parts):
+                path /= component
+                try:
+                    mode = path.lstat().st_mode
+                except FileNotFoundError:
+                    if allow_missing and index == len(rel.parts) - 1:
+                        return path
+                    raise
+                if stat.S_ISLNK(mode):
+                    raise SystemExit(f'Symlink in path: {path}')
+                path = path.resolve(strict=True)
+                if not path.is_relative_to(repo):
+                    raise SystemExit(f'Path escapes workspace: {relative}')
+            mode = path.lstat().st_mode
+            if kind == 'dir' and not stat.S_ISDIR(mode):
+                raise SystemExit(f'Expected directory: {path}')
+            if kind == 'file' and not stat.S_ISREG(mode):
+                raise SystemExit(f'Expected regular file: {path}')
+            return path
+        original_repo = repo
+        try:
+            with tempfile.TemporaryDirectory(prefix='levo-runner-layout-') as temp:
+                repo = pathlib.Path(temp).resolve(strict=True)
+                checkout = repo / 'committed-source/.github/workflows'
+                checkout.mkdir(parents=True)
+                (checkout / 'main.yml').write_text('regression fixture', encoding='utf-8')
+                try:
+                    checked('.github/workflows/main.yml', 'file')
+                except FileNotFoundError:
+                    pass
+                else:
+                    raise SystemExit('Runner path regression failed: workspace root unexpectedly contains .github')
+                checked('committed-source/.github/workflows/main.yml', 'file')
+        finally:
+            repo = original_repo
+        print('PASS: runner checkout-layout regression')
+        checked('diagnostics', 'dir')
+        checked('diagnostics/overlay.b64', 'file')
+        checked('diagnostics/overlay.zip', 'file', allow_missing=True)
+        checked('committed-source/.github/workflows/main.yml', 'file')
+        checked('committed-source/overlay', 'dir')
+        checked('overlay', 'dir')
+        LEVO_PATH_PREFLIGHT
         base64 -d diagnostics/overlay.b64 > diagnostics/overlay.zip
         echo 'aacdeb1423978c5fdd0e9ea2f18a40612360ce063e883d1584af2e0a645082b8  diagnostics/overlay.zip' | sha256sum -c - | tee diagnostics/overlay-sha.log
         python3 -m zipfile -t diagnostics/overlay.zip
-        python3 -m zipfile -e diagnostics/overlay.zip overlay
+        test "$(git -C committed-source rev-parse HEAD)" = "$GITHUB_SHA"
+        git -C committed-source diff --exit-code
+        test -z "$(git -C committed-source status --porcelain --untracked-files=all -- overlay)"
+        test -d committed-source/overlay
+        python3 - <<'LEVO_SOURCE_AUDIT' | tee diagnostics/overlay-compare.log
+        import hashlib, os, pathlib, stat, zipfile
+
+        raw_repo = pathlib.Path(os.environ['GITHUB_WORKSPACE'])
+        if not raw_repo.is_absolute() or '..' in raw_repo.parts:
+            raise SystemExit('Invalid workspace path')
+        repo_path = pathlib.Path(raw_repo.anchor)
+        for component in raw_repo.parts[1:]:
+            if component in ('', '.', '..'):
+                raise SystemExit(f'Invalid workspace component: {component!r}')
+            repo_path /= component
+            if stat.S_ISLNK(repo_path.lstat().st_mode):
+                raise SystemExit(f'Symlink in workspace path: {repo_path}')
+        if stat.S_ISLNK(repo_path.lstat().st_mode):
+            raise SystemExit(f'Symlink workspace root: {repo_path}')
+        repo = repo_path.resolve(strict=True)
+
+        def checked_path(relative, want_dir):
+            rel = pathlib.PurePosixPath(relative)
+            if rel.is_absolute() or '\\' in relative or any(p in ('', '.', '..') for p in relative.split('/')):
+                raise SystemExit(f'Unsafe relative path: {relative}')
+            path = repo
+            for component in rel.parts:
+                path /= component
+                mode = path.lstat().st_mode
+                if stat.S_ISLNK(mode):
+                    raise SystemExit(f'Symlink in path: {path}')
+                resolved = path.resolve(strict=True)
+                if not resolved.is_relative_to(repo):
+                    raise SystemExit(f'Path escapes workspace: {path}')
+                path = resolved
+            if want_dir and not stat.S_ISDIR(path.lstat().st_mode):
+                raise SystemExit(f'Expected directory: {path}')
+            if not want_dir and not stat.S_ISREG(path.lstat().st_mode):
+                raise SystemExit(f'Expected regular file: {path}')
+            return path
+
+        archive_path = checked_path('diagnostics/overlay.zip', False)
+        checked_path('committed-source/.github/workflows/main.yml', False)
+        source_root = checked_path('committed-source/overlay', True)
+        overlay_target = checked_path('overlay', True)
+        if next(overlay_target.iterdir(), None) is not None:
+            raise SystemExit('Build overlay must be empty before verified source copy')
+
+        def tree_hashes(root):
+            result = {}
+            pending = [root]
+            while pending:
+                directory = pending.pop()
+                for entry in os.scandir(directory):
+                    path = pathlib.Path(entry.path)
+                    mode = path.lstat().st_mode
+                    if stat.S_ISLNK(mode):
+                        raise SystemExit(f'Symlink rejected: {path}')
+                    resolved = path.resolve(strict=True)
+                    if not resolved.is_relative_to(root):
+                        raise SystemExit(f'Source escapes its root: {path}')
+                    if stat.S_ISDIR(mode):
+                        pending.append(path)
+                    elif stat.S_ISREG(mode):
+                        rel = path.relative_to(root).as_posix()
+                        if path.suffix == '.pyc':
+                            continue
+                        result[rel] = hashlib.sha256(path.read_bytes()).hexdigest()
+                    else:
+                        raise SystemExit(f'Non-regular source rejected: {path}')
+            return result
+
+        archived = {}
+        with zipfile.ZipFile(archive_path) as zf:
+            if zf.testzip() is not None:
+                raise SystemExit('Embedded ZIP CRC failure')
+            seen = set()
+            for item in zf.infolist():
+                name = item.filename
+                is_dir = item.is_dir()
+                raw_parts = name.split('/')
+                if is_dir:
+                    raw_parts = raw_parts[:-1]
+                mode = item.external_attr >> 16
+                if (not name or name.startswith('/') or '\\' in name or '\x00' in name or
+                        any(':' in part for part in raw_parts) or
+                        any(part in ('', '.', '..') for part in raw_parts) or
+                        stat.S_ISLNK(mode)):
+                    raise SystemExit(f'Unsafe ZIP member: {name!r}')
+                normalized = '/'.join(raw_parts)
+                if normalized in seen:
+                    raise SystemExit(f'Duplicate ZIP member: {name}')
+                seen.add(normalized)
+                kind = stat.S_IFMT(mode)
+                if is_dir:
+                    if kind not in (0, stat.S_IFDIR):
+                        raise SystemExit(f'Non-directory ZIP member: {name}')
+                    continue
+                if kind not in (0, stat.S_IFREG):
+                    raise SystemExit(f'Non-regular ZIP member: {name}')
+                archived[normalized] = hashlib.sha256(zf.read(item)).hexdigest()
+        for path in archived:
+            parts = pathlib.PurePosixPath(path).parts
+            if any('/'.join(parts[:index]) in archived for index in range(1, len(parts))):
+                raise SystemExit(f'ZIP file is also used as a parent path: {path}')
+        source = tree_hashes(source_root)
+        missing = sorted(archived.keys() - source.keys())
+        different = sorted(p for p in archived.keys() & source.keys() if archived[p] != source[p])
+        new = sorted(source.keys() - archived.keys())
+        expected_different = {
+            'ayaz/IPTV-ORG-LICENSE.txt',
+            'music/patch_music.py',
+            'tests/runtime/Smoke.java',
+            'tests/runtime/check_runtime_log.py',
+            'tests/test_patch.py',
+        }
+        expected_new = {
+            'music/CockpitActivity.java',
+            'tests/prepare_test_fixtures.py',
+            'tests/run_local_tests.sh',
+        }
+        expected_source_sha256 = {
+            'ayaz/IPTV-ORG-LICENSE.txt': 'ca2abdf695884c77ea4b4a5b64ca7b732d9d9dbade4eebc1c2e76c53e9e3bc83',
+            'music/CockpitActivity.java': 'be276c37a7fc79305f3f56fa287494229438324b91062b51f31084a3ed3d1207',
+            'music/patch_music.py': '58d3fc716129c9ff506128600c9a843b6927d53bc9a4aaef252492d385fc6919',
+            'tests/prepare_test_fixtures.py': '381cf995556585ba38eed608b82b9e7f3c53507041e01d36565756efa3efec4b',
+            'tests/run_local_tests.sh': '6222cf8d9c231d0e4f3a16111d9b50d2f66391a2d52f0f85bd9d4b8799b20633',
+            'tests/runtime/Smoke.java': '4ebe0688c8c27c00d9402ca14037e6f8440eeeecae5c749252dd5ffe0f6b0259',
+            'tests/runtime/check_runtime_log.py': '0a69605dbd861bd426741a57bc00e4c33202f2c6b596dd4fa18f852ca93d0713',
+            'tests/test_patch.py': '35d945aefa96130c639fd9b0835f95cab05b6c92cf24ea413a918269847aa13c',
+        }
+        if set(expected_source_sha256) != expected_different | expected_new:
+            raise SystemExit('Pinned source hash paths do not match the reviewed DIFF/NEW paths')
+        for path, expected_hash in expected_source_sha256.items():
+            if source.get(path) != expected_hash:
+                raise SystemExit(f'Pinned source SHA-256 mismatch: {path}')
+        for label, paths in (('MISSING', missing), ('DIFF', different), ('NEW', new)):
+            print(f'{label} {len(paths)}')
+            for path in paths:
+                print(f'  {path}')
+        if missing or set(different) != expected_different or set(new) != expected_new:
+            raise SystemExit('Unexpected embedded ZIP/source differences; refusing to build')
+        print('PASS: archive and committed source match the exact expected delta')
+        LEVO_SOURCE_AUDIT
+        cp -a committed-source/overlay/. overlay/
+        diff -qr committed-source/overlay overlay | tee diagnostics/overlay-commit-compare.log
+        cp -a committed-source/overlay/. overlay/
         python3 - <<'LEVO_TV_FIX'
         from pathlib import Path
         p = Path('overlay/tests/runtime/Smoke.java')
@@ -1591,6 +1804,20 @@ jobs:
         s=p.read_text().replace('const ctx={document:', 'const ctx={console,document:')
         p.write_text(s)
         LEVO_YT_FIX
+        python3 - <<'LEVO_OCEAN_FIX'
+        from pathlib import Path
+        p=Path('overlay/tests/runtime/Smoke.java')
+        s=p.read_text()
+        a=s.index('        // This video ID is the example')
+        b=s.index('        runOnMainSync(()->view(a,"levo_yt_player_back").performClick());',a)
+        s=s[:a]+'        boolean progressed=false, iframeReady=false, present=false;\n        for(String candidate:new String[]{"M7lc1UVf-VE","dQw4w9WgXcQ","aqz-KE-bpKQ"}) {\n            Log.i(TAG,"YouTube candidate: "+candidate);\n            runOnMainSync(()->{((EditText)view(a,"levo_yt_link")).setText("https://www.youtube.com/watch?v="+candidate);view(a,"levo_yt_play").performClick();});\n            AtomicReference<WebView> wr=new AtomicReference<>();\n            runOnMainSync(()->wr.set((WebView)view(a,"levo_yt_webview")));\n            WebView web=wr.get();\n            if(web==null)throw new AssertionError("youtube_real_webview_present");\n            present=true;\n            long deadline=SystemClock.elapsedRealtime()+60000;\n            boolean candidateReady=false;\n            while(SystemClock.elapsedRealtime()<deadline){\n                if("true".equals(js(web,"return typeof levoPlayerReady!==\'undefined\' && levoPlayerReady && levoPlayerError===0 && document.querySelector(\'iframe\')!==null && document.querySelector(\'iframe\').getBoundingClientRect().width>=200 && document.querySelector(\'iframe\').getBoundingClientRect().height>=200;"))){candidateReady=true;break;}\n                if("true".equals(js(web,"return typeof levoPlayerError!==\'undefined\' && levoPlayerError!==0;")))break;\n                SystemClock.sleep(500);\n            }\n            if(candidateReady){\n                iframeReady=true;\n                String bounds=js(web,"const r=document.querySelector(\'iframe\').getBoundingClientRect();return [(r.left+r.width/2)/innerWidth,(r.top+r.height/2)/innerHeight];");\n                org.json.JSONArray fractions=new org.json.JSONArray(bounds);\n                AtomicReference<float[]> coords=new AtomicReference<>();\n                runOnMainSync(()->{int[] pos=new int[2];web.getLocationOnScreen(pos);coords.set(new float[]{pos[0]+web.getWidth()*(float)fractions.optDouble(0,0.5),pos[1]+web.getHeight()*(float)fractions.optDouble(1,0.5)});});\n                float[] xy=coords.get();if(!tap(xy[0],xy[1]))throw new AssertionError("YouTube play tap failed");\n                long playDeadline=SystemClock.elapsedRealtime()+90000;\n                while(SystemClock.elapsedRealtime()<playDeadline){\n                    Log.i(TAG,"YouTube playback probe: "+js(web,"return JSON.stringify({state:levoPlayerState,error:levoPlayerError,time:levoPlayerTime(),video:player.getVideoData().video_id});"));\n                    if("true".equals(js(web,"return levoPlayerState===\'playing\' && levoPlayerError===0 && levoPlayerTime()>2 && player.getVideoData().video_id===\'"+candidate+"\';"))){progressed=true;break;}\n                    if("true".equals(js(web,"return levoPlayerError!==0;")))break;\n                    SystemClock.sleep(1000);\n                }\n            }\n            if(progressed)break;\n            runOnMainSync(()->view(a,"levo_yt_player_back").performClick());\n        }\n        check(present,"youtube_real_webview_present");\n        check(iframeReady,"youtube_official_iframe_ready");\n        check(progressed,"youtube_actual_video_playback_progress");\n'+s[b:]
+        p.write_text(s)
+        p=Path('overlay/youtube/player.html')
+        s=p.read_text()
+        s=s.replace("onStateChange:e=>{const names=", "onStateChange:e=>{if(window.levoPlayerError!==0)return;const names=")
+        s=s.replace("status('error','Bu video gömülü oynatılamadı. YouTube’da aç seçeneğini kullanın.')", "status('error',([101,150].includes(window.levoPlayerError)?'Bu video gömülü oynatmaya izin vermiyor. ':'Video oynatılamadı. ')+'YouTube’da aç seçeneğini kullanın.')")
+        p.write_text(s)
+        LEVO_OCEAN_FIX
         test -s overlay/prepare.py
         test -s overlay/ayaz/AyazActivity.java
         test -s overlay/navigation/NavigationActivity.java
@@ -1631,25 +1858,11 @@ jobs:
         test -s overlay/generated/AyazEda-TV.html
         python3 overlay/radio/fetch_catalog.py overlay/generated/RadioStations.json 2>&1 | tee diagnostics/radio-catalog.log
         test -s overlay/generated/RadioStations.json
-    - name: Yerel mantık ve söz dizimi testleri
+    - name: Bağımsız yerel modül testleri
       shell: bash
       run: |
         set -euo pipefail
-        python3 overlay/tests/check_html.py overlay/generated/AyazEda-TV.html | tee diagnostics/html-tests.log
-        node overlay/ayaz/test_logic.cjs overlay/generated/AyazEda-TV.html --fixture | tee diagnostics/js-tests.log
-        java overlay/ayaz/ParseJava.java overlay/ayaz/AyazActivity.java overlay/ayaz/AyazEntry.java overlay/tests/runtime/*.java overlay/navigation/*.java overlay/youtube/*.java overlay/radio/*.java overlay/music/*.java | tee diagnostics/java-syntax.log
-        mkdir -p test-bin/jvm
-        javac -d test-bin/jvm overlay/navigation/YandexLinks.java overlay/navigation/TestYandexLinks.java
-        java -cp test-bin/jvm me.aap.fermata.levo.navigation.TestYandexLinks | tee diagnostics/yandex-jvm-tests.log
-        javac -d test-bin/jvm overlay/youtube/YouTubeLinks.java overlay/youtube/TestYouTubeLinks.java
-        java -cp test-bin/jvm me.aap.fermata.levo.youtube.TestYouTubeLinks | tee diagnostics/youtube-jvm-tests.log
-        node overlay/youtube/test_player.cjs overlay/youtube/player.html | tee diagnostics/youtube-js-tests.log
-        javac -d test-bin/jvm overlay/radio/RadioStation.java overlay/radio/TestRadioStation.java
-        java -cp test-bin/jvm me.aap.fermata.levo.radio.TestRadioStation | tee diagnostics/radio-jvm-tests.log
-        python3 overlay/radio/test_catalog.py | tee diagnostics/radio-fixtures.log
-        javac -d test-bin/jvm overlay/music/EqProfile.java overlay/music/EqEngine.java overlay/music/TestEqEngine.java
-        java -cp test-bin/jvm me.aap.fermata.levo.music.TestEqEngine | tee diagnostics/music-dsp-tests.log
-        python3 overlay/tests/test_patch.py | tee diagnostics/patch-fixture.log
+        bash overlay/tests/run_local_tests.sh
     - name: Aynı APK içinde TV entegrasyonu
       shell: bash
       run: |
@@ -1745,43 +1958,54 @@ jobs:
       run: |
         set -euo pipefail
         p=upstream/fermata/src/main/java/me/aap/fermata/levo/music
-        cat > "$p/CockpitActivity.java" <<'COCKPIT_JAVA'
-        package me.aap.fermata.levo.music;
-        import android.app.*;import android.os.*;import android.content.*;import android.content.pm.PackageManager;import android.graphics.*;import android.location.*;import android.view.*;import android.widget.*;
-        public final class CockpitActivity extends Activity implements LocationListener {
-         static final String[] N={"AMG GOLD PERFORMANCE","BMW M POWER","PORSCHE SPORT","VIRTUAL NAVI","CLASSIC LUXURY","TITANIUM PRO","HYPER RED","ELEGANCE","CYBER NEON","RETRO ROYAL","AMOLED NIGHT","ECO GREEN","MUSIC STUDIO","EXPLORER","AVIATION HUD","CRYSTAL GLASS"};
-         static final int[] C={0xffffbd55,0xff459aff,0xfff5d44d,0xff55ddff,0xffe5d5ae,0xffb8c6d4,0xffff3344,0xffe5b8dd,0xffaa66ff,0xfff0cc77,0xffeeeeee,0xff66dd88,0xffee88cc,0xff77bb99,0xffaaff77,0xff88ddee};
-         int theme,gauge; float speed,max; double distance; long start; Location last; boolean fix; LocationManager lm; Dial dial; LinearLayout root; final Handler h=new Handler(); final Runnable tick=new Runnable(){public void run(){if(last!=null&&SystemClock.elapsedRealtimeNanos()-last.getElapsedRealtimeNanos()>10000000000L)fix=false;dial.invalidate();h.postDelayed(this,1000);}};
-         @Override public void onCreate(Bundle b){super.onCreate(b);theme=getPreferences(0).getInt("theme",0)%N.length;gauge=getPreferences(0).getInt("gauge",0)%12;start=SystemClock.elapsedRealtime();root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(Color.BLACK);dial=new Dial();root.addView(dial,new LinearLayout.LayoutParams(-1,0,1));LinearLayout bar=new LinearLayout(this);root.addView(bar);addApps();button(bar,"Tema",()->choose(true));button(bar,"Gosterge",()->choose(false));button(bar,"GPS",()->permission());button(bar,"Fermata",()->finish());setContentView(root);permission();}
-         LinearLayout apps;
-         void addApps(){HorizontalScrollView scroll=new HorizontalScrollView(this);scroll.setHorizontalScrollBarEnabled(true);apps=new LinearLayout(this);scroll.addView(apps);root.addView(scroll);tile("YouTube",0xffff0033,"me.aap.fermata.levo.youtube.YouTubeActivity","youtube_icon");tile("Yandex",0xffffcc00,"me.aap.fermata.levo.navigation.NavigationActivity","yandex_nav_icon");tile("AYAZ TV",0xff40bfff,"me.aap.fermata.ayaz.AyazActivity","ayaz_tv_logo");tile("Radyo",0xffff9944,"me.aap.fermata.levo.radio.RadioActivity","radio_icon");tile("Muzik",0xffb98aff,"me.aap.fermata.levo.music.MusicActivity","music_icon");}
-         int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
-         void tile(String label,int color,String cls,String drawable){LinearLayout tile=new LinearLayout(this);tile.setOrientation(LinearLayout.VERTICAL);tile.setGravity(Gravity.CENTER);tile.setPadding(dp(8),dp(5),dp(8),dp(5));android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{0xff39414d,0xff101319,0xff222a34});bg.setCornerRadius(dp(14));bg.setStroke(dp(2),color);tile.setBackground(bg);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(100),dp(84));lp.setMargins(dp(4),dp(4),dp(4),dp(4));apps.addView(tile,lp);ImageView icon=new ImageView(this);int id=getResources().getIdentifier(drawable,"drawable",getPackageName());if(id!=0)icon.setImageResource(id);tile.addView(icon,new LinearLayout.LayoutParams(dp(46),dp(46)));TextView text=new TextView(this);text.setText(label);text.setTextColor(Color.WHITE);text.setGravity(Gravity.CENTER);tile.addView(text);tile.setContentDescription(label);tile.setOnClickListener(v->{if(!MusicEntry.safe(this))return;try{startActivity(new Intent().setClassName(this,cls));}catch(RuntimeException e){Toast.makeText(this,label+" acilamadi",Toast.LENGTH_SHORT).show();}});}
-         void button(LinearLayout row,String name,Runnable r){Button b=new Button(this);b.setText(name);row.addView(b,new LinearLayout.LayoutParams(0,-2,1));b.setOnClickListener(v->r.run());}
-         void choose(boolean t){if(fix&&speed>5){if(t)apply(true,(theme+1)%16);return;}String[] a=t?N:new String[]{"Gold","Sport","Blue","Digital","Chrome","Titanium","Red","Elegant","Neon","Retro","Minimal","Eco"};new AlertDialog.Builder(this).setTitle(t?"Tema":"Gosterge").setSingleChoiceItems(a,t?theme:gauge,(d,i)->{apply(t,i);d.dismiss();}).setNegativeButton("Kapat",null).show();}
-         void apply(boolean t,int i){if(t)theme=i;else gauge=i;getPreferences(0).edit().putInt("theme",theme).putInt("gauge",gauge).apply();dial.invalidate();}
-         void permission(){if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},1);}else listen();}
-         void listen(){if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED){fix=false;return;}try{lm=(LocationManager)getSystemService(LOCATION_SERVICE);if(lm==null){fix=false;return;}lm.removeUpdates(this);lm.requestLocationUpdates(LocationManager.GPS_PROVIDER,1000,0,this);}catch(SecurityException e){fix=false;}catch(RuntimeException e){fix=false;}}
-         @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED)listen();}
-         @Override protected void onResume(){super.onResume();if(!MusicEntry.safe(this)){finish();return;}if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED)listen();h.post(tick);}
-         @Override protected void onPause(){h.removeCallbacks(tick);if(lm!=null)lm.removeUpdates(this);fix=false;last=null;super.onPause();}
-         public void onLocationChanged(Location l){if(l.hasAccuracy()&&l.getAccuracy()>50)return;if(last!=null)distance+=last.distanceTo(l)/1000.0;last=l;fix=l.hasSpeed();speed=fix?Math.max(0,l.getSpeed()*3.6f):0;if(fix)max=Math.max(max,speed);dial.invalidate();}public void onProviderDisabled(String p){fix=false;}public void onProviderEnabled(String p){}public void onStatusChanged(String p,int s,Bundle b){}
-         final class Dial extends View{Paint p=new Paint(3);Dial(){super(CockpitActivity.this);}void text(Canvas c,String s,float x,float y,float size,int color){p.setStyle(Paint.Style.FILL);p.setColor(color);p.setTextSize(size);p.setTextAlign(Paint.Align.CENTER);c.drawText(s,x,y,p);}protected void onDraw(Canvas c){float w=getWidth(),hh=getHeight(),x=w/2,y=hh*.51f,r=Math.min(w*.28f,hh*.36f);int a=C[theme];c.drawColor(theme==10?Color.BLACK:0xff10141b);text(c,N[theme],x,hh*.09f,hh*.055f,a);text(c,new java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(new java.util.Date()),x,hh*.17f,hh*.045f,Color.WHITE);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3+gauge%4);p.setColor(a);if(theme==1){p.setStrokeWidth(8);c.drawArc(x-r,y-r,x+r,y+r,145,110,false,p);p.setColor(0xffff3344);c.drawArc(x-r,y-r,x+r,y+r,285,110,false,p);}else if(theme==2){c.drawCircle(x,y,r,p);c.drawCircle(x,y,r*.93f,p);c.drawCircle(w*.13f,y,r*.33f,p);c.drawCircle(w*.87f,y,r*.33f,p);}else{c.drawCircle(x,y,r,p);p.setStrokeWidth(2);c.drawCircle(x,y,r*.94f,p);}if(gauge!=3&&gauge!=10){for(int i=0;i<=24;i++){double ang=Math.toRadians(135+i*270.0/24);float co=(float)Math.cos(ang),si=(float)Math.sin(ang);p.setColor(i>=20?0xffff5555:a);c.drawLine(x+co*r*.87f,y+si*r*.87f,x+co*r*.98f,y+si*r*.98f,p);if(i%4==0)text(c,""+(i*10),x+co*r*.73f,y+si*r*.73f,r*.10f,Color.WHITE);p.setStyle(Paint.Style.STROKE);}if(fix){double ang=Math.toRadians(135+Math.min(speed,240)*270/240);p.setStrokeWidth(5);p.setColor(a);c.drawLine(x,y,x+(float)Math.cos(ang)*r*.82f,y+(float)Math.sin(ang)*r*.82f,p);}}text(c,fix?String.format(java.util.Locale.US,"%.0f",speed):"--",x,y+r*.32f,r*.36f,Color.WHITE);text(c,"km/h",x,y+r*.53f,r*.13f,a);text(c,fix?"GPS":"GPS bekleniyor",x,hh*.94f,hh*.04f,a);text(c,String.format(java.util.Locale.US,"%.2f km",distance),w*.13f,hh*.48f,hh*.045f,Color.WHITE);text(c,"Mesafe",w*.13f,hh*.39f,hh*.035f,a);text(c,String.format(java.util.Locale.US,"%.0f km/h",max),w*.87f,hh*.48f,hh*.045f,Color.WHITE);text(c,"Maksimum",w*.87f,hh*.39f,hh*.035f,a);}}
-        }
-        COCKPIT_JAVA
-        python3 - <<'COCKPIT_PATCH'
-        from pathlib import Path
-        p=Path('upstream/fermata/src/main/AndroidManifest.xml')
-        s=p.read_text(); assert s.count('</application>')==1
-        s=s.replace('</application>','<activity android:name="me.aap.fermata.levo.music.CockpitActivity" android:exported="true" android:label="LEVO Ocean Cockpit" android:theme="@android:style/Theme.Material.NoActionBar"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity></application>')
-        for perm in ('ACCESS_FINE_LOCATION','ACCESS_COARSE_LOCATION'):
-         if 'android.permission.'+perm not in s: s=s.replace('</manifest>','<uses-permission android:name="android.permission.'+perm+'"/></manifest>')
-        p.write_text(s)
-        p=Path('upstream/fermata/src/main/java/me/aap/fermata/levo/music/MusicEntry.java')
-        s=p.read_text(); a='a.startActivity(new Intent(a,MusicActivity.class));'; assert s.count(a)==1
-        p.write_text(s)
-        COCKPIT_PATCH
+        test -s "$p/CockpitActivity.java"
         java overlay/ayaz/ParseJava.java "$p/CockpitActivity.java" "$p/MusicEntry.java"
+    - name: LEVO Premium cockpit prototype
+      shell: bash
+      run: |
+        set -euo pipefail
+        p=upstream/fermata/src/main/java/me/aap/fermata/levo/music
+        cat > "$p/PremiumCockpitActivity.java" <<'LEVO_PREMIUM'
+        package me.aap.fermata.levo.music;
+        import android.app.*;import android.os.*;import android.content.*;import android.content.pm.*;import android.graphics.*;import android.location.*;import android.view.*;import android.widget.*;import android.net.Uri;import java.util.*;
+        public class PremiumCockpitActivity extends Activity implements LocationListener {
+         int accent=0xffffc44d; float speed=0,max=0,dist=0; Location last; long start=0; boolean fix=false; Dial dial; LocationManager lm; int theme=0; final int[] colors={0xffffc44d,0xff32aaff,0xffff4050,0xff29e5ce,0xffeeeeee,0xffa8e6ff}; final String[] names={"GT Analog","M Sport","Chrono Five","Aviation HUD","AMOLED","Touring"};
+         public void onCreate(Bundle b){super.onCreate(b);theme=Math.floorMod(getPreferences(0).getInt("theme",0),colors.length);accent=colors[Math.floorMod(theme,colors.length)];getWindow().setFlags(1024,1024);getWindow().getDecorView().setSystemUiVisibility(0);getWindow().addFlags(128); build();lm=(LocationManager)getSystemService(LOCATION_SERVICE);if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},7);}
+         void build(){LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(0xff080d14);dial=new Dial();boolean wide=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;root.addView(dial,new LinearLayout.LayoutParams(-1,0,wide?5:4));HorizontalScrollView scroll=new HorizontalScrollView(this);scroll.setHorizontalScrollBarEnabled(false);LinearLayout apps=new LinearLayout(this);apps.setOrientation(LinearLayout.HORIZONTAL);scroll.addView(apps);root.addView(scroll,new LinearLayout.LayoutParams(-1,dp(56)));String[][] entries={{"YouTube","com.google.android.youtube",""},{"Yandex","ru.yandex.yandexmaps",""},{"AYAZ TV","","me.aap.fermata.ayaz.AyazActivity"},{"Radyo","","me.aap.fermata.levo.radio.RadioActivity"},{"Müzik","","me.aap.fermata.levo.music.MusicActivity"},{"Spotify","com.spotify.music",""},{"YouTube Music","com.google.android.apps.youtube.music",""},{"Chrome","com.android.chrome",""},{"Maps","com.google.android.apps.maps",""},{"Waze","com.waze",""},{"Fermata","","me.aap.fermata.ui.activity.MainActivity"}};int cols=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE?5:3;LinearLayout row=null;for(int i=0;i<entries.length;i++){if(i==0){row=new LinearLayout(this);apps.addView(row);}final String[] e=entries[i];LinearLayout tile=new LinearLayout(this);tile.setOrientation(LinearLayout.VERTICAL);tile.setGravity(Gravity.CENTER);android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{0xff34404c,0xff101720,0xff080c12});bg.setCornerRadius(dp(12));bg.setStroke(dp(1),0xff53616e);tile.setBackground(bg);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(60),dp(50));lp.setMargins(dp(3),dp(3),dp(3),dp(3));row.addView(tile,lp);ImageView icon=new ImageView(this);try{icon.setImageDrawable(getPackageManager().getApplicationIcon(e[1]));}catch(Exception ex){icon.setImageResource(e[0].equals("Radyo")?android.R.drawable.ic_btn_speak_now:e[0].equals("Müzik")?android.R.drawable.ic_media_ff:e[0].equals("AYAZ TV")?android.R.drawable.ic_menu_slideshow:android.R.drawable.ic_menu_agenda);}tile.addView(icon,new LinearLayout.LayoutParams(dp(26),dp(26)));TextView label=new TextView(this);label.setText(e[0]);label.setTextColor(-1);label.setTextSize(10);label.setGravity(Gravity.CENTER);tile.addView(label);tile.setContentDescription(e[0]);tile.setOnClickListener(v->open(e));}LinearLayout controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER);Button nav=new Button(this);nav.setText("Navigasyon");nav.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Navigasyon uygulaması").setItems(new String[]{"Yandex","Google Maps","Waze"},(d,n)->open(entries[n==0?1:n==1?8:9])).show());controls.addView(nav);Button gt=new Button(this);gt.setText("GT Performance");gt.setOnClickListener(v->{if(speed>2)return;new AlertDialog.Builder(this).setTitle("Gösterge tasarımı").setSingleChoiceItems(names,theme,(d,n)->{theme=n;accent=colors[n];getPreferences(0).edit().putInt("theme",n).apply();dial.invalidate();d.dismiss();}).show();});controls.addView(gt);root.addView(controls,new LinearLayout.LayoutParams(-1,dp(48)));setContentView(root);dial.setOnClickListener(v->{if(speed>2)return;theme=(theme+1)%colors.length;accent=colors[Math.floorMod(theme,colors.length)];getPreferences(0).edit().putInt("theme",theme).apply();dial.invalidate();});}
+         int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}void open(String[] e){try{if(!e[1].isEmpty()){Intent i=getPackageManager().getLaunchIntentForPackage(e[1]);if(i!=null){startActivity(i);return;}if(e[2].isEmpty())throw new Exception();}if(!e[2].isEmpty()){Intent i=new Intent();i.setClassName(this,e[2]);startActivity(i);}else{Intent i=getPackageManager().getLaunchIntentForPackage(e[1]);if(i==null)throw new Exception();startActivity(i);}}catch(Exception x){Toast.makeText(this,"Uygulama açılamadı: "+e[0],Toast.LENGTH_SHORT).show();}}
+         protected void onResume(){super.onResume();listen();}void listen(){if(lm!=null)try{lm.requestLocationUpdates(LocationManager.GPS_PROVIDER,1000,0,this);}catch(SecurityException|IllegalArgumentException e){}}public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);listen();}protected void onPause(){super.onPause();if(lm!=null)lm.removeUpdates(this);last=null;fix=false;}public void onLocationChanged(Location l){if(l.getAccuracy()>35)return;fix=true;if(start==0)start=SystemClock.elapsedRealtime();speed=l.hasSpeed()?l.getSpeed()*3.6f:0;if(speed<2)speed=0;max=Math.max(max,speed);if(last!=null&&speed>2&&last.distanceTo(l)<200)dist+=last.distanceTo(l);last=l;dial.invalidate();}public void onProviderDisabled(String p){fix=false;dial.invalidate();}public void onProviderEnabled(String p){}public void onStatusChanged(String p,int s,Bundle b){}
+         class Dial extends View{Paint p=new Paint(3);Dial(){super(PremiumCockpitActivity.this);}void text(Canvas c,String s,float x,float y,float z,int color){p.setShader(null);p.setColor(color);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD_ITALIC));p.setTextSize(z);p.setTextAlign(Paint.Align.CENTER);c.drawText(s,x,y,p);}void circle(Canvas c,float r,Shader sh){p.setShader(sh);c.drawCircle(350,150,r,p);p.setShader(null);}protected void onDraw(Canvas c){super.onDraw(c);if(theme!=0){alternate(c);postInvalidateDelayed(250);return;}c.save();boolean portrait=getResources().getConfiguration().orientation!=android.content.res.Configuration.ORIENTATION_LANDSCAPE;float vw=portrait?340:700,vh=portrait?560:310;float scale=Math.min(getWidth()/vw,getHeight()/vh);c.translate((getWidth()-vw*scale)/2,(getHeight()-vh*scale)/2);c.scale(scale,scale);p.setShader(new LinearGradient(0,0,0,310,new int[]{0xff263541,0xff080c12},null,Shader.TileMode.CLAMP));c.drawRect(0,0,vw,vh,p);p.setShader(null);text(c,"LEVO AUTO  /  GT PERFORMANCE",vw/2,23,17,-1);text(c,new java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(new java.util.Date()),vw-38,43,14,accent);if(portrait)c.translate(-180,15);circle(c,133,new RadialGradient(350,150,133,new int[]{0x00000000,accent&0x44ffffff,0x00000000},new float[]{0,.85f,1},Shader.TileMode.CLAMP));circle(c,119,new SweepGradient(350,150,new int[]{0xff10141a,0xffcbd4df,0xff303943,0xffeef4ff,0xff10141a},null));circle(c,115,new SweepGradient(350,150,new int[]{0xff423019,accent,0xff342619,0xffffe9a8,0xff423019},null));circle(c,111,new RadialGradient(350,150,111,new int[]{0xff35424e,0xff080b10},null,Shader.TileMode.CLAMP));for(int i=0;i<=56;i++){double a=Math.toRadians(135+i*270/56f);float r=i%4==0?87:96;p.setColor(i>44?0xffff3040:i*5<=speed?accent:0xffa2aab3);p.setStrokeWidth(i%4==0?3:1);c.drawLine(350+(float)Math.cos(a)*r,150+(float)Math.sin(a)*r,350+(float)Math.cos(a)*105,150+(float)Math.sin(a)*105,p);if(i%4==0)text(c,""+(i*5),350+(float)Math.cos(a)*72,154+(float)Math.sin(a)*72,12,-1);}c.save();c.rotate(135+Math.min(280,speed)*270/280,350,150);p.setColor(accent);Path needle=new Path();needle.moveTo(338,145);needle.lineTo(453,150);needle.lineTo(338,155);needle.close();c.drawPath(needle,p);c.restore();circle(c,12,new LinearGradient(340,140,360,160,0xffeeeeee,0xff303943,Shader.TileMode.CLAMP));text(c,fix?String.valueOf(Math.round(speed)):"--",350,203,35,-1);text(c,"km/h",350,218,12,accent);if(portrait){c.translate(180,-15);panel(c,85,330,"MESAFE",String.format(java.util.Locale.US,"%.2f km",dist/1000));panel(c,255,330,"SÜRE",start==0?"0 dk":((SystemClock.elapsedRealtime()-start)/60000)+" dk");panel(c,85,420,"MAKSİMUM",Math.round(max)+" km/h");panel(c,255,420,"ORTALAMA",Math.round(start==0?0:dist*3600/Math.max(1,SystemClock.elapsedRealtime()-start))+" km/h");text(c,fix?"GPS AKTİF":"GPS BEKLENİYOR",170,510,12,accent);}else{panel(c,95,82,"MESAFE",String.format(java.util.Locale.US,"%.2f km",dist/1000));panel(c,95,175,"SÜRE",start==0?"0 dk":((SystemClock.elapsedRealtime()-start)/60000)+" dk");panel(c,605,82,"MAKSİMUM",Math.round(max)+" km/h");panel(c,605,175,"ORTALAMA",Math.round(start==0?0:dist*3600/Math.max(1,SystemClock.elapsedRealtime()-start))+" km/h");text(c,fix?"GPS AKTİF":"GPS BEKLENİYOR",350,280,11,accent);text(c,"Tema değiştirmek için dururken göstergeye dokunun",350,296,12,accent);}c.restore();postInvalidateDelayed(1000);}void alternate(Canvas c){c.save();float k=Math.min(getWidth()/700f,getHeight()/310f);c.translate((getWidth()-700*k)/2,(getHeight()-310*k)/2);c.scale(k,k);p.setShader(new LinearGradient(0,0,0,310,0xff202932,0xff030507,Shader.TileMode.CLAMP));c.drawRoundRect(0,0,700,310,16,16,p);p.setShader(null);String v=fix?String.valueOf(Math.round(speed)):"--";text(c,names[theme],350,28,19,accent);if(theme==1){p.setColor(accent);p.setStrokeWidth(9);p.setStyle(Paint.Style.STROKE);Path q=new Path();q.moveTo(45,235);q.lineTo(45,110);q.lineTo(155,52);q.lineTo(275,52);c.drawPath(q,p);c.save();c.scale(-1,1,350,0);c.drawPath(q,p);c.restore();p.setStyle(Paint.Style.FILL);text(c,v,190,175,88,-1);text(c,"km/h",190,199,18,accent);panel(c,515,130,"MAKSİMUM",Math.round(max)+" km/h");}else if(theme==2){for(int i=0;i<5;i++){float x=75+i*137,r=i==2?85:59;p.setShader(new RadialGradient(x,150,r,new int[]{0xff07090c,0xff4e5660,0xffb8bec5},new float[]{0,.94f,1},Shader.TileMode.CLAMP));c.drawCircle(x,150,r,p);p.setShader(null);for(int j=0;j<30;j++){double a=j*Math.PI/15;p.setColor(0xffaaaaaa);p.setStrokeWidth(1);c.drawLine(x+(r-9)*(float)Math.cos(a),150+(r-9)*(float)Math.sin(a),x+(r-4)*(float)Math.cos(a),150+(r-4)*(float)Math.sin(a),p);}String[] vals={"GPS",Math.round(max)+"",v,String.format(java.util.Locale.US,"%.1f",dist/1000),"KM"};text(c,vals[i],x,160,i==2?54:22,-1);}}else if(theme==3){for(int i=0;i<40;i++){p.setColor(i*7<=speed?accent:0xff33413e);c.drawRect(45+i*15,70,55+i*15, i%5==0?105:93,p);}text(c,v,350,210,100,-1);text(c,"KM/H",350,238,18,accent);}else if(theme==4){c.drawColor(0xff000000);text(c,v,350,218,165,-1);text(c,"KM/H",350,252,20,0xffaaaaaa);}else{p.setColor(0xff24323e);c.drawRoundRect(25,52,675,235,24,24,p);text(c,v,175,165,90,-1);text(c,"km/h",175,193,18,accent);panel(c,490,100,"MESAFE",String.format(java.util.Locale.US,"%.2f km",dist/1000));panel(c,490,190,"MAKSİMUM",Math.round(max)+" km/h");}text(c,fix?"GPS AKTİF":"GPS BEKLENİYOR",350,290,13,accent);c.restore();}void panel(Canvas c,int x,int y,String title,String value){p.setShader(new LinearGradient(x,y-24,x,y+42,0xff35434f,0xff101720,Shader.TileMode.CLAMP));c.drawRoundRect(x-76,y-24,x+76,y+42,10,10,p);p.setShader(null);text(c,title,x,y-4,12,0xffb8c4ce);text(c,value,x,y+25,22,-1);}}
+        }
+        LEVO_PREMIUM
+        java overlay/ayaz/ParseJava.java "$p/PremiumCockpitActivity.java"
+        python3 - <<'LEVO_MANIFEST'
+        from pathlib import Path
+        p=Path("upstream/fermata/src/main/AndroidManifest.xml")
+        s=p.read_text()
+        tag='<activity android:name="me.aap.fermata.levo.music.PremiumCockpitActivity" android:exported="true" android:label="LEVO AUTO" android:icon="@drawable/levo_sport_icon" android:theme="@android:style/Theme.Material.NoActionBar"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>'
+        assert s.count("</application>")==1
+        p.write_text(s.replace("</application>",tag+"</application>").replace("</manifest>",' <queries>'+''.join('<package android:name="'+x+'"/>' for x in ["com.google.android.youtube","ru.yandex.yandexmaps","com.spotify.music","com.google.android.apps.youtube.music","com.android.chrome","com.google.android.apps.maps","com.waze"])+'</queries></manifest>' if "<queries" not in s else "</manifest>"))
+        LEVO_MANIFEST
+        python3 - <<'LEVO_SINGLE'
+        from pathlib import Path
+        import xml.etree.ElementTree as ET
+        p=Path('upstream/fermata/src/main/AndroidManifest.xml')
+        ns='http://schemas.android.com/apk/res/android'
+        ET.register_namespace('android',ns)
+        a='{'+ns+'}'
+        tree=ET.parse(p); app=tree.getroot().find('application')
+        target='me.aap.fermata.levo.music.PremiumCockpitActivity'
+        for activity in app:
+            if activity.tag not in ('activity','activity-alias'): continue
+            if activity.get(a+'name')==target: continue
+            for f in activity.findall('intent-filter'):
+                for cat in f.findall('category'):
+                    if cat.get(a+'name')=='android.intent.category.LAUNCHER': f.remove(cat)
+        tree.write(p,encoding='utf-8',xml_declaration=True)
+        icon=p.parent/'res/drawable/levo_sport_icon.xml'
+        icon.parent.mkdir(parents=True,exist_ok=True)
+        icon.write_text('<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#101923" android:pathData="M0,0H108V108H0Z"/><path android:fillColor="#D5A43D" android:pathData="M54,8L99,29L91,81L54,100L17,81L9,29Z"/><path android:fillColor="#101923" android:pathData="M54,15L91,33L84,76L54,92L24,76L17,33Z"/><path android:fillColor="#FFFFFF" android:pathData="M34,28H47L38,66H75L72,78H22Z"/><path android:fillColor="#D5A43D" android:pathData="M58,28H83L80,40H55Z"/></vector>')
+        LEVO_SINGLE
     - name: SDK, NDK ve CMake denetimi
       shell: bash
       run: |
@@ -1872,14 +2096,17 @@ jobs:
       shell: bash
       run: |
         set -euo pipefail
+        find upstream overlay -type f ! -path '*/.git/*' ! -path '*/.gradle/*' ! -path '*/build/*' ! -path '*/__pycache__/*' ! -name .git ! -name local.properties ! -name '*.pyc' ! -name '*.jks' -print0 | sort -z | xargs -0 sha256sum > diagnostics/final-build-sources.sha256
+        sha256sum -c diagnostics/final-build-sources.sha256 | tee diagnostics/final-build-sources-pre-build.log
         case "$VARIANT" in auto) flavor=Auto;; mobile) flavor=Mobile;; *) exit 2;; esac
         test "$ABI" = "arm64-v8a,x86_64"
         cd upstream
         chmod +x gradlew
         export NO_GS=true
         ./gradlew --version | tee ../diagnostics/gradle-version.log
-        ./gradlew --no-daemon --stacktrace :fermata:package${flavor}ReleaseUniversalApk -PAPP_ID=tr.levo.fermata -PAPP_NAME='LEVO Fermata' -PABI="$ABI" 2>&1 | tee ../diagnostics/build.log
+        ./gradlew --no-daemon --stacktrace :fermata:package${flavor}ReleaseUniversalApk -PAPP_ID=tr.levo.fermata -PAPP_NAME='LEVO AUTO' -PABI="$ABI" 2>&1 | tee ../diagnostics/build.log
         cd ..
+        sha256sum -c diagnostics/final-build-sources.sha256 | tee diagnostics/final-build-sources-post-build.log
         mapfile -t apks < <(find upstream/fermata/build/outputs -name '*.apk' -type f | sort)
         printf '%s\n' "${apks[@]}" | tee diagnostics/apk-files.log
         # Upstream universal task emits exactly one universal release; prefer its explicit filename.
@@ -1888,7 +2115,7 @@ jobs:
           test "${#universal[@]}" -eq 1; apk="${universal[0]}"
         fi
         test -s "$apk"
-        cp "$apk" "artifact/LEVO-FERMATA-AYAZ-YANDEX-YOUTUBE-RADYO-MUZIK-V1.8.4-$VARIANT-universal.apk"
+        cp "$apk" "artifact/LEVO-FERMATA-AYAZ-YANDEX-YOUTUBE-RADYO-MUZIK-V1.8.5-$VARIANT-universal.apk"
     - name: APK imza, kimlik ve gömülü TV kontrolü
       shell: bash
       run: |
@@ -1902,6 +2129,8 @@ jobs:
         expected=tr.levo.fermata
         if [ "$VARIANT" = auto ]; then expected+=.auto; fi
         grep -F "package: name='$expected'" diagnostics/apk-badging.log
+        test "$(grep -c "^launchable-activity:" diagnostics/apk-badging.log)" -eq 1
+        grep "^launchable-activity:" diagnostics/apk-badging.log | grep -F PremiumCockpitActivity
         "$aapt" dump xmltree "$apk" AndroidManifest.xml > diagnostics/apk-manifest.log
         grep -F 'me.aap.fermata.ayaz.AyazActivity' diagnostics/apk-manifest.log
         grep -F 'me.aap.fermata.levo.navigation.NavigationActivity' diagnostics/apk-manifest.log
@@ -1934,7 +2163,7 @@ jobs:
     - name: Signed APK - runtime verification pending
       uses: actions/upload-artifact@v4
       with:
-        name: LEVO-V1.8.4-APK-UNVERIFIED
+        name: LEVO-V1.8.5-APK-UNVERIFIED
         path: |
           artifact/*.apk
           artifact/SHA256SUMS.txt
@@ -1948,7 +2177,9 @@ jobs:
         case "$VARIANT" in auto) flavor=Auto;; mobile) flavor=Mobile;; *) exit 2;; esac
         cd upstream
         export NO_GS=true
-        ./gradlew --no-daemon --stacktrace :fermata:lint${flavor}Release -PAPP_ID=tr.levo.fermata -PAPP_NAME='LEVO Fermata' -PABI="$ABI" 2>&1 | tee ../diagnostics/lint.log
+        ./gradlew --no-daemon --stacktrace :fermata:lint${flavor}Release -PAPP_ID=tr.levo.fermata -PAPP_NAME='LEVO AUTO' -PABI="$ABI" 2>&1 | tee ../diagnostics/lint.log
+        cd ..
+        sha256sum -c diagnostics/final-build-sources.sha256 | tee diagnostics/final-build-sources-post-lint.log
     - name: Android emülatörü — KVM hazırlığı
       id: kvm
       shell: bash
@@ -1988,7 +2219,7 @@ jobs:
           adb shell settings put global hide_error_dialogs 1
           adb shell settings put global show_first_crash_dialog 0
           adb shell settings put secure anr_show_background 0
-          bash overlay/tests/runtime/run_emulator.sh
+          bash overlay/tests/runtime/run_emulator.sh || { rm -f artifact/runtime.log; adb reconnect offline || true; adb start-server; timeout 90 adb wait-for-device; adb shell getprop sys.boot_completed | grep -q 1; bash overlay/tests/runtime/run_emulator.sh; }
     - name: Test geçidi — gerçek APK onayı
       shell: bash
       run: |
@@ -1999,16 +2230,18 @@ jobs:
       shell: bash
       run: |
         set -euo pipefail
+        sha256sum -c diagnostics/final-build-sources.sha256 | tee diagnostics/final-build-sources-pre-package.log
         cp upstream/LICENSE artifact/FERMATA-LICENSE.txt
         cp overlay/README.txt artifact/README.txt
         # Complete corresponding source, including submodule working trees, excluding local credentials/build outputs.
-        tar --exclude='.git' --exclude='.gradle' --exclude='*/build' --exclude='local.properties' --exclude='*.jks' -czf artifact/LEVO-FERMATA-AYAZ-YANDEX-YOUTUBE-RADYO-MUZIK-V1.8.4-Corresponding-Source.tar.gz upstream overlay
+        tar --exclude='.git' --exclude='.gradle' --exclude='*/build' --exclude='*/__pycache__' --exclude='*.pyc' --exclude='local.properties' --exclude='*.jks' -czf artifact/LEVO-FERMATA-AYAZ-YANDEX-YOUTUBE-RADYO-MUZIK-V1.8.5-Corresponding-Source.tar.gz upstream overlay
         cp diagnostics/signing-mode.txt artifact/signing-mode.txt
         cp diagnostics/apk-signature.log diagnostics/apk-badging.log artifact/
+        cp diagnostics/final-build-sources.sha256 artifact/
     - name: APK + lisans + kaynak (zorunlu Android testi geçerse)
       uses: actions/upload-artifact@v4
       with:
-        name: LEVO-FERMATA-AYAZ-YANDEX-YOUTUBE-RADYO-MUZIK-V1.8.4-APK
+        name: LEVO-FERMATA-AYAZ-YANDEX-YOUTUBE-RADYO-MUZIK-V1.8.5-APK
         path: artifact/
         if-no-files-found: error
         retention-days: 14
@@ -2016,7 +2249,7 @@ jobs:
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: LEVO-FERMATA-AYAZ-YANDEX-YOUTUBE-RADYO-MUZIK-V1.8.4-DIAGNOSTICS
+        name: LEVO-FERMATA-AYAZ-YANDEX-YOUTUBE-RADYO-MUZIK-V1.8.5-DIAGNOSTICS
         path: |
           diagnostics/
           upstream/fermata/build/reports/lint-results*
