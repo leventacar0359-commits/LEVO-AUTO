@@ -1,4 +1,4 @@
-name: LEVO FERMATA V1.8.8 PREMIUM PROTOTYPE Runtime Gate
+name: LEVO FERMATA V1.9.0 PREMIUM STABILIZATION Runtime Gate
 'on':
   workflow_dispatch:
     inputs:
@@ -1971,8 +1971,8 @@ jobs:
         public class PremiumCockpitActivity extends Activity implements LocationListener {
          int accent=0xffffc44d; float speed=0,max=0,dist=0; Location last; long start=0; boolean fix=false; Dial dial; LocationManager lm; int theme=0; final int[] colors={0xffffc44d,0xff32aaff,0xffff4050,0xff29e5ce};
          public void onCreate(Bundle b){super.onCreate(b);theme=getPreferences(0).getInt("theme",0);accent=colors[theme];getWindow().setFlags(1024,1024);getWindow().getDecorView().setSystemUiVisibility(5894);getWindow().addFlags(128); build();lm=(LocationManager)getSystemService(LOCATION_SERVICE);if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},7);}
-         void build(){LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(0xff080d14);dial=new Dial();root.addView(dial,new LinearLayout.LayoutParams(-1,0,3));ScrollView scroll=new ScrollView(this);LinearLayout apps=new LinearLayout(this);apps.setOrientation(1);scroll.addView(apps);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,2));String[][] entries={{"YouTube","com.google.android.youtube","me.aap.fermata.levo.youtube.YouTubeActivity"},{"Yandex","ru.yandex.yandexmaps","me.aap.fermata.levo.navigation.NavigationActivity"},{"AYAZ TV","","me.aap.fermata.ayaz.AyazActivity"},{"Radyo","","me.aap.fermata.levo.radio.RadioActivity"},{"Müzik","","me.aap.fermata.levo.music.MusicActivity"},{"Spotify","com.spotify.music",""},{"Chrome","com.android.chrome",""},{"Maps","com.google.android.apps.maps",""},{"Waze","com.waze",""},{"Fermata","","me.aap.fermata.levo.music.CockpitActivity"}};int cols=getResources().getConfiguration().orientation==2?5:3;LinearLayout row=null;for(int i=0;i<entries.length;i++){if(i%cols==0){row=new LinearLayout(this);apps.addView(row);}final String[] e=entries[i];LinearLayout tile=new LinearLayout(this);tile.setOrientation(1);tile.setGravity(17);android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{0xff34404c,0xff101720,0xff080c12});bg.setCornerRadius(dp(12));bg.setStroke(dp(1),0xff53616e);tile.setBackground(bg);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(78),1);lp.setMargins(dp(3),dp(3),dp(3),dp(3));row.addView(tile,lp);ImageView icon=new ImageView(this);try{icon.setImageDrawable(getPackageManager().getApplicationIcon(e[1]));}catch(Exception ex){icon.setImageResource(android.R.drawable.ic_media_play);}tile.addView(icon,new LinearLayout.LayoutParams(dp(32),dp(32)));TextView label=new TextView(this);label.setText(e[0]);label.setTextColor(-1);label.setGravity(17);tile.addView(label);tile.setContentDescription(e[0]);tile.setOnClickListener(v->open(e));}setContentView(root);dial.setOnClickListener(v->{if(speed>2)return;theme=(theme+1)%colors.length;accent=colors[theme];getPreferences(0).edit().putInt("theme",theme).apply();dial.invalidate();});}
-         int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}void open(String[] e){try{if(!e[2].isEmpty()){Intent i=new Intent();i.setClassName(this,e[2]);startActivity(i);}else{Intent i=getPackageManager().getLaunchIntentForPackage(e[1]);if(i==null)throw new Exception();startActivity(i);}}catch(Exception x){Toast.makeText(this,"Uygulama açılamadı: "+e[0],0).show();}}
+         void build(){LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(0xff080d14);dial=new Dial();root.addView(dial,new LinearLayout.LayoutParams(-1,0,3));ScrollView scroll=new ScrollView(this);LinearLayout apps=new LinearLayout(this);apps.setOrientation(LinearLayout.VERTICAL);scroll.addView(apps);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,2));String[][] entries={{"YouTube","com.google.android.youtube","me.aap.fermata.levo.youtube.YouTubeActivity"},{"Yandex","ru.yandex.yandexmaps","me.aap.fermata.levo.navigation.NavigationActivity"},{"AYAZ TV","","me.aap.fermata.ayaz.AyazActivity"},{"Radyo","","me.aap.fermata.levo.radio.RadioActivity"},{"Müzik","","me.aap.fermata.levo.music.MusicActivity"},{"Spotify","com.spotify.music",""},{"Chrome","com.android.chrome",""},{"Maps","com.google.android.apps.maps",""},{"Waze","com.waze",""},{"Fermata","","me.aap.fermata.ui.activity.MainActivity"}};int cols=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE?5:3;LinearLayout row=null;for(int i=0;i<entries.length;i++){if(i%cols==0){row=new LinearLayout(this);apps.addView(row);}final String[] e=entries[i];LinearLayout tile=new LinearLayout(this);tile.setOrientation(LinearLayout.VERTICAL);tile.setGravity(Gravity.CENTER);android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{0xff34404c,0xff101720,0xff080c12});bg.setCornerRadius(dp(12));bg.setStroke(dp(1),0xff53616e);tile.setBackground(bg);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(78),1);lp.setMargins(dp(3),dp(3),dp(3),dp(3));row.addView(tile,lp);ImageView icon=new ImageView(this);try{icon.setImageDrawable(getPackageManager().getApplicationIcon(e[1]));}catch(Exception ex){icon.setImageResource(android.R.drawable.ic_media_play);}tile.addView(icon,new LinearLayout.LayoutParams(dp(32),dp(32)));TextView label=new TextView(this);label.setText(e[0]);label.setTextColor(-1);label.setGravity(Gravity.CENTER);tile.addView(label);tile.setContentDescription(e[0]);tile.setOnClickListener(v->open(e));}setContentView(root);dial.setOnClickListener(v->{if(speed>2)return;theme=(theme+1)%colors.length;accent=colors[theme];getPreferences(0).edit().putInt("theme",theme).apply();dial.invalidate();});}
+         int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}void open(String[] e){try{if(!e[2].isEmpty()){Intent i=new Intent();i.setClassName(this,e[2]);startActivity(i);}else{Intent i=getPackageManager().getLaunchIntentForPackage(e[1]);if(i==null)throw new Exception();startActivity(i);}}catch(Exception x){Toast.makeText(this,"Uygulama açılamadı: "+e[0],Toast.LENGTH_SHORT).show();}}
          protected void onResume(){super.onResume();listen();}void listen(){if(lm!=null)try{lm.requestLocationUpdates(LocationManager.GPS_PROVIDER,1000,0,this);}catch(SecurityException|IllegalArgumentException e){}}public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);listen();}protected void onPause(){super.onPause();if(lm!=null)lm.removeUpdates(this);last=null;fix=false;}public void onLocationChanged(Location l){if(l.getAccuracy()>35)return;fix=true;if(start==0)start=SystemClock.elapsedRealtime();speed=l.hasSpeed()?l.getSpeed()*3.6f:0;if(speed<2)speed=0;max=Math.max(max,speed);if(last!=null&&speed>2&&last.distanceTo(l)<200)dist+=last.distanceTo(l);last=l;dial.invalidate();}public void onProviderDisabled(String p){fix=false;dial.invalidate();}public void onProviderEnabled(String p){}public void onStatusChanged(String p,int s,Bundle b){}
          class Dial extends View{Paint p=new Paint(3);Dial(){super(PremiumCockpitActivity.this);}void text(Canvas c,String s,float x,float y,float z,int color){p.setShader(null);p.setColor(color);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD_ITALIC));p.setTextSize(z);p.setTextAlign(Paint.Align.CENTER);c.drawText(s,x,y,p);}void circle(Canvas c,float r,Shader sh){p.setShader(sh);c.drawCircle(350,150,r,p);p.setShader(null);}protected void onDraw(Canvas c){super.onDraw(c);c.save();float scale=Math.min(getWidth()/700f,getHeight()/310f);c.translate((getWidth()-700*scale)/2,(getHeight()-310*scale)/2);c.scale(scale,scale);p.setShader(new LinearGradient(0,0,0,310,new int[]{0xff263541,0xff080c12},null,Shader.TileMode.CLAMP));c.drawRect(0,0,700,310,p);p.setShader(null);text(c,"LEVO AUTO  /  SPORT",350,23,17,-1);circle(c,133,new RadialGradient(350,150,133,new int[]{0x00000000,accent&0x44ffffff,0x00000000},new float[]{0,.85f,1},Shader.TileMode.CLAMP));circle(c,119,new SweepGradient(350,150,new int[]{0xff10141a,0xffcbd4df,0xff303943,0xffeef4ff,0xff10141a},null));circle(c,111,new RadialGradient(350,150,111,new int[]{0xff35424e,0xff080b10},null,Shader.TileMode.CLAMP));for(int i=0;i<=56;i++){double a=Math.toRadians(135+i*270/56f);float r=i%4==0?87:96;p.setColor(i>44?0xffff3040:i*5<=speed?accent:0xffa2aab3);p.setStrokeWidth(i%4==0?3:1);c.drawLine(350+(float)Math.cos(a)*r,150+(float)Math.sin(a)*r,350+(float)Math.cos(a)*105,150+(float)Math.sin(a)*105,p);if(i%4==0)text(c,""+(i*5),350+(float)Math.cos(a)*72,154+(float)Math.sin(a)*72,12,-1);}c.save();c.rotate(135+Math.min(280,speed)*270/280,350,150);p.setColor(accent);Path needle=new Path();needle.moveTo(338,145);needle.lineTo(453,150);needle.lineTo(338,155);needle.close();c.drawPath(needle,p);c.restore();circle(c,12,new LinearGradient(340,140,360,160,0xffeeeeee,0xff303943,Shader.TileMode.CLAMP));text(c,fix?String.valueOf(Math.round(speed)):"--",350,203,35,-1);text(c,"km/h",350,218,12,accent);panel(c,95,82,"MESAFE",String.format(java.util.Locale.US,"%.2f km",dist/1000));panel(c,95,175,"SÜRE",start==0?"0 dk":((SystemClock.elapsedRealtime()-start)/60000)+" dk");panel(c,605,82,"MAKSİMUM",Math.round(max)+" km/h");panel(c,605,175,"GPS",fix?"AKTİF":"BEKLENİYOR");text(c,"Tema değiştirmek için dururken göstergeye dokunun",350,296,12,accent);c.restore();postInvalidateDelayed(1000);}void panel(Canvas c,int x,int y,String title,String value){p.setShader(new LinearGradient(x,y-24,x,y+42,0xff35434f,0xff101720,Shader.TileMode.CLAMP));c.drawRoundRect(x-76,y-24,x+76,y+42,10,10,p);p.setShader(null);text(c,title,x,y-4,12,0xffb8c4ce);text(c,value,x,y+25,22,-1);}}
         }
@@ -1982,10 +1982,30 @@ jobs:
         from pathlib import Path
         p=Path("upstream/fermata/src/main/AndroidManifest.xml")
         s=p.read_text()
-        tag='<activity android:name="me.aap.fermata.levo.music.PremiumCockpitActivity" android:exported="true" android:label="LEVO AUTO Premium" android:theme="@android:style/Theme.Material.NoActionBar"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>'
+        tag='<activity android:name="me.aap.fermata.levo.music.PremiumCockpitActivity" android:exported="true" android:label="LEVO AUTO" android:icon="@drawable/levo_sport_icon" android:theme="@android:style/Theme.Material.NoActionBar"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>'
         assert s.count("</application>")==1
         p.write_text(s.replace("</application>",tag+"</application>"))
         LEVO_MANIFEST
+        python3 - <<'LEVO_SINGLE'
+        from pathlib import Path
+        import xml.etree.ElementTree as ET
+        p=Path('upstream/fermata/src/main/AndroidManifest.xml')
+        ns='http://schemas.android.com/apk/res/android'
+        ET.register_namespace('android',ns)
+        a='{'+ns+'}'
+        tree=ET.parse(p); app=tree.getroot().find('application')
+        target='me.aap.fermata.levo.music.PremiumCockpitActivity'
+        for activity in app:
+            if activity.tag not in ('activity','activity-alias'): continue
+            if activity.get(a+'name')==target: continue
+            for f in activity.findall('intent-filter'):
+                for cat in f.findall('category'):
+                    if cat.get(a+'name')=='android.intent.category.LAUNCHER': f.remove(cat)
+        tree.write(p,encoding='utf-8',xml_declaration=True)
+        icon=p.parent/'res/drawable/levo_sport_icon.xml'
+        icon.parent.mkdir(parents=True,exist_ok=True)
+        icon.write_text('<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#101923" android:pathData="M0,0H108V108H0Z"/><path android:fillColor="#D5A43D" android:pathData="M54,8L99,29L91,81L54,100L17,81L9,29Z"/><path android:fillColor="#101923" android:pathData="M54,15L91,33L84,76L54,92L24,76L17,33Z"/><path android:fillColor="#FFFFFF" android:pathData="M34,28H47L38,66H75L72,78H22Z"/><path android:fillColor="#D5A43D" android:pathData="M58,28H83L80,40H55Z"/></vector>')
+        LEVO_SINGLE
     - name: SDK, NDK ve CMake denetimi
       shell: bash
       run: |
@@ -2084,7 +2104,7 @@ jobs:
         chmod +x gradlew
         export NO_GS=true
         ./gradlew --version | tee ../diagnostics/gradle-version.log
-        ./gradlew --no-daemon --stacktrace :fermata:package${flavor}ReleaseUniversalApk -PAPP_ID=tr.levo.fermata -PAPP_NAME='LEVO Fermata' -PABI="$ABI" 2>&1 | tee ../diagnostics/build.log
+        ./gradlew --no-daemon --stacktrace :fermata:package${flavor}ReleaseUniversalApk -PAPP_ID=tr.levo.fermata -PAPP_NAME='LEVO AUTO' -PABI="$ABI" 2>&1 | tee ../diagnostics/build.log
         cd ..
         sha256sum -c diagnostics/final-build-sources.sha256 | tee diagnostics/final-build-sources-post-build.log
         mapfile -t apks < <(find upstream/fermata/build/outputs -name '*.apk' -type f | sort)
@@ -2109,6 +2129,8 @@ jobs:
         expected=tr.levo.fermata
         if [ "$VARIANT" = auto ]; then expected+=.auto; fi
         grep -F "package: name='$expected'" diagnostics/apk-badging.log
+        test "$(grep -c "^launchable-activity:" diagnostics/apk-badging.log)" -eq 1
+        grep "^launchable-activity:" diagnostics/apk-badging.log | grep -F PremiumCockpitActivity
         "$aapt" dump xmltree "$apk" AndroidManifest.xml > diagnostics/apk-manifest.log
         grep -F 'me.aap.fermata.ayaz.AyazActivity' diagnostics/apk-manifest.log
         grep -F 'me.aap.fermata.levo.navigation.NavigationActivity' diagnostics/apk-manifest.log
@@ -2155,7 +2177,7 @@ jobs:
         case "$VARIANT" in auto) flavor=Auto;; mobile) flavor=Mobile;; *) exit 2;; esac
         cd upstream
         export NO_GS=true
-        ./gradlew --no-daemon --stacktrace :fermata:lint${flavor}Release -PAPP_ID=tr.levo.fermata -PAPP_NAME='LEVO Fermata' -PABI="$ABI" 2>&1 | tee ../diagnostics/lint.log
+        ./gradlew --no-daemon --stacktrace :fermata:lint${flavor}Release -PAPP_ID=tr.levo.fermata -PAPP_NAME='LEVO AUTO' -PABI="$ABI" 2>&1 | tee ../diagnostics/lint.log
         cd ..
         sha256sum -c diagnostics/final-build-sources.sha256 | tee diagnostics/final-build-sources-post-lint.log
     - name: Android emülatörü — KVM hazırlığı
