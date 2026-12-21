@@ -27,6 +27,7 @@ name: LEVO AUTO V20.2 OCEAN ULTRA — Android Auto audio & park
         default: ''
   push:
     branches:
+    - main
     - v1.8.5-ocean-stable
     paths:
     - .github/workflows/main.yml
