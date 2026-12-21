@@ -45,10 +45,12 @@ jobs:
       VARIANT: ${{ inputs.variant || 'auto' }}
       ABI: ${{ inputs.abi || 'arm64-v8a,x86_64' }}
     steps:
-    - name: Repository checkout
+    - name: Repository checkout — sabit Fermata kaynak dalı
       uses: actions/checkout@v4
       with:
+        ref: refs/heads/v1.8.5-ocean-stable
         path: committed-source
+        persist-credentials: false
     - name: 'START-FIX: hazırlık'
       shell: bash
       run: |
@@ -60,10 +62,18 @@ jobs:
       shell: bash
       run: |
         set -euo pipefail
-        test "$(git -C committed-source rev-parse HEAD)" = "$GITHUB_SHA"
-        git -C committed-source diff --exit-code
-        test -z "$(git -C committed-source status --porcelain --untracked-files=all -- overlay)"
-        python3 - <<'LEVO_AUDIT' | tee diagnostics/overlay-compare.log
+        {
+          printf 'Workflow commit: %s\n' "$GITHUB_SHA"
+          printf 'Overlay source branch: %s\n' 'v1.8.5-ocean-stable'
+          git -C committed-source rev-parse HEAD | tee diagnostics/overlay-source-commit.txt
+          git -C committed-source diff --exit-code
+          test -z "$(git -C committed-source status --porcelain --untracked-files=all -- overlay)"
+          if [[ ! -d committed-source/overlay ]]; then
+            echo 'ERROR: overlay directory missing on source branch v1.8.5-ocean-stable.'
+            exit 1
+          fi
+        } 2>&1 | tee diagnostics/overlay-preflight.log
+        python3 - <<'LEVO_AUDIT' 2>&1 | tee diagnostics/overlay-compare.log
         import pathlib,hashlib,os,stat,shutil
         root=pathlib.Path(os.environ['GITHUB_WORKSPACE'])
         assert root.is_absolute() and root.resolve()==root, 'Unsafe workspace'
