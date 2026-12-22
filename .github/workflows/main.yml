@@ -1,9 +1,10 @@
+# V21.5.1 START-FIX: duplicate if key removed; all YAML mappings checked strictly.
 # V21.5: one-time shared preferences across all cockpit designs and launches.
 # Android permissions and park/motion verification remain separate.
 # V21.5: zero-sized dock controls fixed by deferred rendering after real layout.
 # Approved renderer unchanged; actual touch + bidirectional pagination checked on Android.
 # Final VERIFIED publication still requires runtime, visual approval and persistent signing.
-name: LEVO AUTO V21.5 AYAZ ULTRA — PERSISTENT COMMON SETTINGS
+name: LEVO AUTO V21.5.1 AYAZ ULTRA — WORKFLOW START FIX
 'on':
   workflow_dispatch:
     inputs:
@@ -1130,7 +1131,7 @@ jobs:
           test "${#universal[@]}" -eq 1; apk="${universal[0]}"
         fi
         test -s "$apk"
-        cp "$apk" "artifact/LEVO-AUTO-V21.5-AYAZ-ULTRA-$VARIANT-universal.apk"
+        cp "$apk" "artifact/LEVO-AUTO-V21.5.1-AYAZ-ULTRA-$VARIANT-universal.apk"
     - name: APK imza, kimlik ve kaldırılan modül kontrolü
       shell: bash
       run: |
@@ -1177,7 +1178,7 @@ jobs:
     - name: Signed APK - runtime verification pending
       uses: actions/upload-artifact@v4
       with:
-        name: LEVO-V21.5-APK-UNVERIFIED
+        name: LEVO-V21.5.1-APK-UNVERIFIED
         path: |
           artifact/*.apk
           artifact/SHA256SUMS.txt
@@ -1245,7 +1246,7 @@ jobs:
       if: ${{ inputs.approved_visual_run_id != '' && inputs.approved_visual_manifest_sha256 != '' }}
       uses: actions/download-artifact@v4
       with:
-        name: LEVO-AUTO-V21.5-AYAZ-ULTRA-DIAGNOSTICS
+        name: LEVO-AUTO-V21.5.1-AYAZ-ULTRA-DIAGNOSTICS
         run-id: ${{ inputs.approved_visual_run_id }}
         github-token: ${{ github.token }}
         path: approved-download
@@ -1298,14 +1299,14 @@ jobs:
         cp upstream/LICENSE artifact/FERMATA-LICENSE.txt
         cp overlay/README.txt artifact/README.txt
         # Complete corresponding source, including submodule working trees, excluding local credentials/build outputs.
-        tar --exclude='.git' --exclude='.gradle' --exclude='*/build' --exclude='*/__pycache__' --exclude='*.pyc' --exclude='local.properties' --exclude='*.jks' -czf artifact/LEVO-AUTO-V21.5-AYAZ-ULTRA-Corresponding-Source.tar.gz upstream overlay
+        tar --exclude='.git' --exclude='.gradle' --exclude='*/build' --exclude='*/__pycache__' --exclude='*.pyc' --exclude='local.properties' --exclude='*.jks' -czf artifact/LEVO-AUTO-V21.5.1-AYAZ-ULTRA-Corresponding-Source.tar.gz upstream overlay
         cp diagnostics/signing-mode.txt artifact/signing-mode.txt
         cp diagnostics/apk-signature.log diagnostics/apk-badging.log artifact/
         cp diagnostics/final-build-sources.sha256 artifact/
     - name: APK + lisans + kaynak (zorunlu Android testi geçerse)
       uses: actions/upload-artifact@v4
       with:
-        name: LEVO-AUTO-V21.5-AYAZ-ULTRA-EMULATOR-VERIFIED-APK
+        name: LEVO-AUTO-V21.5.1-AYAZ-ULTRA-EMULATOR-VERIFIED-APK
         path: artifact/
         if-no-files-found: error
         retention-days: 14
@@ -1313,7 +1314,7 @@ jobs:
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: LEVO-AUTO-V21.5-AYAZ-ULTRA-DIAGNOSTICS
+        name: LEVO-AUTO-V21.5.1-AYAZ-ULTRA-DIAGNOSTICS
         path: |
           diagnostics/
           upstream/fermata/build/reports/lint-results*
@@ -1324,4 +1325,3 @@ jobs:
       shell: bash
       run: |
         rm -f "$RUNNER_TEMP/levo-signing.jks" upstream/local.properties; rm -rf test-bin
-      if: always()
